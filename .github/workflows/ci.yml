@@ -16,7 +16,9 @@
 
 # Continuous Integration: lint, then build + test + smoke test on 6 native runners
 # (Linux, Windows, macOS - each x64 and arm64), then one universal macOS binary,
-# then one package with a download page (DOWNLOADS.md). On a tag push the package
+# the Microsoft Store bundle (the Windows builds each make an MSIX package with
+# Legattice's msix command; job msix-bundle combines them; uploaded to the Store by
+# hand), then one package with a download page (DOWNLOADS.md). On a tag push the package
 # is published as a GitHub Release, with that page as the release text.
 #
 # Third-party notices (job "notices", Legattice): the committed foss/ files, kept up to
@@ -161,8 +163,9 @@ jobs:
           # pip install tests after publishing use 3.8 - so a tag is never the first test
           - { name: linux-x64,     runner: ubuntu-22.04,     target: x86_64-unknown-linux-gnu, oldest_python: "3.8" }
           - { name: linux-arm64,   runner: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
-          - { name: windows-x64,   runner: windows-latest,   target: x86_64-pc-windows-msvc,   oldest_python: "3.8" }
-          - { name: windows-arm64, runner: windows-11-arm,   target: aarch64-pc-windows-msvc }
+          # msix_arch: this build also makes the Microsoft Store package of its architecture
+          - { name: windows-x64,   runner: windows-latest,   target: x86_64-pc-windows-msvc,   oldest_python: "3.8", msix_arch: x64 }
+          - { name: windows-arm64, runner: windows-11-arm,   target: aarch64-pc-windows-msvc,  msix_arch: arm64 }
           - { name: macos-x64,     runner: macos-15-intel,   target: x86_64-apple-darwin,      oldest_python: "3.8" }
           - { name: macos-arm64,   runner: macos-15,         target: aarch64-apple-darwin }
     env:
@@ -232,11 +235,44 @@ jobs:
           python -m pip install --disable-pip-version-check dist/*.whl
           python scripts/smoke_test.py --python
 
+      # The Microsoft Store package of this architecture, by Legattice's msix command
+      # (Legattice docs/notices.md 9): manifest, files and logos from the settings
+      # "msix" in foss/notices-config.json, the third-party notices always inside;
+      # unsigned (the Store signs it). Packed, unpacked again and checked.
+      - name: Check out Legattice (its commands)
+        if: matrix.msix_arch && needs.notices.outputs.found == 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: blessia-blessini/legattice
+          ref: v1
+          path: legattice
+          persist-credentials: false
+
+      - name: Node for Legattice
+        if: matrix.msix_arch && needs.notices.outputs.found == 'true'
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Microsoft Store package (Legattice msix)
+        if: matrix.msix_arch && needs.notices.outputs.found == 'true'
+        timeout-minutes: 15
+        env:
+          MSIX_ARCH: ${{ matrix.msix_arch }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          # where the settings "msix" take the program from (a plain local build puts it there too)
+          mkdir -p target/release
+          cp "target/$TARGET/release/psuctl.exe" target/release/psuctl.exe
+          node legattice/src/scan/cli.mjs msix --product . --arch "$MSIX_ARCH" --version "$version" --out "dist/psuctl-$MSIX_ARCH.msix"
+
       - name: Stage artifacts
         run: |
           mkdir -p out
           cp "target/${{ matrix.target }}/release/psuctl$EXE" "out/psuctl-${{ matrix.target }}$EXE"
           cp dist/*.whl out/
+          if ls dist/*.msix > /dev/null 2>&1; then cp dist/*.msix out/; fi
 
       - uses: actions/upload-artifact@v7
         with:
@@ -244,6 +280,49 @@ jobs:
           path: out/
           if-no-files-found: error
           retention-days: 14
+
+  # One .msixbundle of the two Windows packages, by Legattice's msix-bundle (makeappx,
+  # so on Windows). The file to upload in Partner Center: the Store serves each device
+  # its architecture. Not on the GitHub release: unsigned, it installs only via the Store.
+  msix-bundle:
+    name: Microsoft Store bundle (x64 + arm64)
+    needs: [notices, build-test]
+    if: needs.notices.outputs.found == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: psuctl-windows-*
+          path: in
+          merge-multiple: true
+
+      - name: Check out Legattice (its commands)
+        uses: actions/checkout@v7
+        with:
+          repository: blessia-blessini/legattice
+          ref: v1
+          path: legattice
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Bundle (Legattice msix-bundle)
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          node legattice/src/scan/cli.mjs msix-bundle --version "$version" \
+            --packages in/psuctl-x64.msix,in/psuctl-arm64.msix --out "psuctl_${version}.msixbundle"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: psuctl-msixbundle
+          path: psuctl_*.msixbundle
+          if-no-files-found: error
+          retention-days: 30
 
   macos-universal:
     name: macOS universal binary (x64 + arm64)

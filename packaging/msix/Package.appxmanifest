@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Manifest template of psuctl's Microsoft Store package (MSIX). Legattice's
+  msix command packs it (settings "msix" in foss/notices-config.json): it
+  sets Version (0.7.51 -> 0.7.51.0) and ProcessorArchitecture, and puts the
+  third-party notices into the package.
+  Identity Name and Publisher are ASSIGNED BY THE STORE and must match
+  Partner Center exactly (Apps and games > psuctl > Product management >
+  Product identity), or the upload is rejected.
+  psuctl is a command-line program: no Start menu tile (AppListEntry="none");
+  the execution alias makes "psuctl" a command in every terminal, run in the
+  terminal's console (Subsystem="console").
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap5 desktop4 rescap">
+  <Identity
+    Name="Blessia.psuctl"
+    Publisher="CN=E88B3AC8-AD63-44BD-BDA6-22A1419A6C7B"
+    Version="0.0.0.0"
+    ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>psuctl</DisplayName>
+    <PublisherDisplayName>Blessia</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>Command-line control of KA3005P-compatible bench power supplies over their USB serial port. It collects no personal data.</Description>
+  </Properties>
+  <Dependencies>
+    <!-- 10.0.17763.0 = Windows 10 1809, the floor for console execution aliases of full-trust MSIX. -->
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+  <Applications>
+    <!-- Windows.FullTrustApplication: a packaged Win32 program outside the
+         AppContainer, so it opens COM ports as the unpackaged one does.
+         SupportsMultipleInstances: required by the console alias (each
+         terminal runs its own psuctl). -->
+    <Application Id="psuctl"
+                 Executable="psuctl.exe"
+                 EntryPoint="Windows.FullTrustApplication"
+                 desktop4:SupportsMultipleInstances="true">
+      <uap:VisualElements
+        DisplayName="psuctl"
+        Description="Command-line control of KA3005P-compatible bench power supplies."
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png"
+        AppListEntry="none" />
+      <Extensions>
+        <uap5:Extension Category="windows.appExecutionAlias"
+                        Executable="psuctl.exe"
+                        EntryPoint="Windows.FullTrustApplication">
+          <uap5:AppExecutionAlias desktop4:Subsystem="console">
+            <uap5:ExecutionAlias Alias="psuctl.exe" />
+          </uap5:AppExecutionAlias>
+        </uap5:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

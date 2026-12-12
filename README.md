@@ -211,6 +211,13 @@ The last line says whether hardware was tested: `hardware: RUN on <port>` or
 
 3. **macOS universal** — combines both macOS CLI builds with `lipo` into one binary for
    x64 + arm64 and smoke-tests it.
+   **msix-bundle** — each Windows build also makes the Microsoft Store package (MSIX) of its
+   architecture with Legattice's `msix` command (manifest `packaging/msix/Package.appxmanifest`,
+   settings `msix` in `foss/notices-config.json`, the third-party notices always inside; packed,
+   unpacked and checked); this job combines both into `psuctl_<version>.msixbundle`, artifact
+   `psuctl-msixbundle` (kept 30 days). It is uploaded to Partner Center by hand; unsigned, it is
+   not on the GitHub release (the Store signs it). After a Store install, `psuctl` is a command in
+   every terminal.
 4. **package** — `scripts/make_release_page.py` gives the files user-facing names
    (`psuctl-<version>-windows-x64.exe`, `…-macos-universal`, …), writes `SHA256SUMS.txt`
    and **`DOWNLOADS.md`**: one page with a "which file do I need" table and install / usage
