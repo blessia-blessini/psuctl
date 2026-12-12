@@ -1,0 +1,24 @@
+{
+  "$comment": "Settings of psuctl's third-party notices, made by Legattice (action notices in foss-scan.yml, job notices-to-dev; Legattice docs/notices.md): foss/THIRD-PARTY-NOTICES.md and foss/notices.json. Targets: the 6 builds of ci.yml (build-test matrix).",
+  "format": 1,
+  "product": {
+    "name": "psuctl",
+    "licence": "MIT OR Apache-2.0"
+  },
+  "cargo": {
+    "manifests": ["Cargo.toml", "python-module/Cargo.toml"],
+    "targets": [
+      { "triple": "x86_64-unknown-linux-gnu", "label": "linux-x64" },
+      { "triple": "aarch64-unknown-linux-gnu", "label": "linux-arm64" },
+      { "triple": "x86_64-pc-windows-msvc", "label": "win-x64" },
+      { "triple": "aarch64-pc-windows-msvc", "label": "win-arm64" },
+      { "triple": "x86_64-apple-darwin", "label": "macos-x64" },
+      { "triple": "aarch64-apple-darwin", "label": "macos-arm64" }
+    ]
+  },
+  "additions": "foss/notice-additions.json",
+  "output": {
+    "notices": "foss/THIRD-PARTY-NOTICES.md",
+    "data": "foss/notices.json"
+  }
+}

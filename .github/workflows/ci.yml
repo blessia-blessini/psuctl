@@ -19,15 +19,18 @@
 # then one package with a download page (DOWNLOADS.md). On a tag push the package
 # is published as a GitHub Release, with that page as the release text.
 #
-# Third-party notices (job "notices"): the committed foss/ files, kept up to date by
-# the workflow "FOSS scan" (it opens a pull request into dev when they change); they
-# go into the wheels and the release. A tag whose Cargo.lock was not scanned fails.
+# Third-party notices (job "notices", Legattice): the committed foss/ files, kept up to
+# date by the workflow "FOSS scan" (it opens a pull request into dev when they change);
+# they go into the wheels and the release, with one SBOM per platform (job package).
+# A tag whose Cargo.lock was not scanned, or that fails the licence gate or the
+# vulnerability audit, fails.
 #
 # Publishing (only for a tag "v<Cargo.toml version>", e.g. v0.7.51), in this order:
-#   crates.io  psuctl   - after the drop-in test; waits for approval (environment crates-io)
-#   TestPyPI   psuctl   - rehearsal; then pip install from it on 8 runner/Python pairs
+#   TestPyPI   psuctl   - rehearsal first; then pip install from it on 8 runner/Python pairs
+#   crates.io  psuctl   - waits for approval (environment crates-io); then the drop-in test
 #   PyPI       psuctl   - waits for approval (environment pypi); then the same pip test
-# Each publish is followed by a test of what was published.
+# Each publish is followed by a test of what was published. The GitHub Release (job
+# package) comes first, only after every build and test of the packages passed.
 #
 # The smoke test runs WITHOUT hardware here (no power supply on hosted runners).
 # With a supply on your bench, run it locally with --device, see README.md
@@ -47,7 +50,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # never on a tag: a cancelled release run could stop between two registries
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -85,40 +89,59 @@ jobs:
       - name: Unit tests of the scripts (smoke test, release page)
         run: python -m unittest discover -s scripts -p "test_*.py" -v
 
-  # Third-party licences of everything compiled into psuctl: the committed foss/
-  # files, brought to dev by the FOSS scan's pull request (foss-scan.yml, job
-  # notices-to-dev). foss/scan.json names the Cargo.lock that was scanned; the
-  # notices count only if it is the Cargo.lock built here (same dependencies). On a
-  # tag a missing or outdated scan stops the run; otherwise only a warning.
+  # Third-party licences of everything compiled into psuctl, all by Legattice (its
+  # docs/notices.md): the committed foss/ files - brought to dev by the FOSS scan's
+  # pull request (foss-scan.yml) - must match this Cargo.lock, and the last scan must
+  # have read this very Cargo.lock (require-scan); then the licence gate and the
+  # vulnerability audit. On a tag every check blocks; otherwise outdated notices are
+  # a warning (wheels and package then carry none) and the audit only reports.
   notices:
-    name: third-party notices (foss/, scanned with this Cargo.lock?)
+    name: third-party notices, licence gate, audit (Legattice)
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     outputs:
-      found: ${{ steps.check.outputs.found }}
+      found: ${{ steps.check.outcome == 'success' }}
+    env:
+      BLOCK: ${{ startsWith(github.ref, 'refs/tags/') && '--block' || '' }}
     steps:
       - uses: actions/checkout@v7
 
-      - name: foss/ scanned with this Cargo.lock?
+      - name: Check out Legattice (its commands)
+        uses: actions/checkout@v7
+        with:
+          repository: blessia-blessini/legattice
+          ref: v1
+          path: legattice
+          persist-credentials: false
+
+      # cargo metadata (run by Legattice) downloads the crates it reads.
+      - name: Notices up to date, and this Cargo.lock scanned? (Legattice)
         id: check
-        run: |
-          lock=$(git rev-parse HEAD:Cargo.lock)      # git hash of the file, not of the commit
-          scanned=$(sed -n 's/.*"cargoLock": *"\([0-9a-f]*\)".*/\1/p' foss/scan.json 2>/dev/null || true)
-          echo "Cargo.lock here: $lock; scanned: ${scanned:-none}"
-          found=false
-          if [ -f foss/THIRD-PARTY-NOTICES.txt ] && [ "$scanned" = "$lock" ]; then
-            found=true
-            mkdir -p notices && cp foss/THIRD-PARTY-NOTICES.txt notices/
-            echo "Third-party notices: foss/, scanned with this Cargo.lock" >> "$GITHUB_STEP_SUMMARY"
-          fi
-          echo "found=$found" >> "$GITHUB_OUTPUT"
-          if [ "$found" != true ]; then
-            msg="foss/ is missing or was scanned with another Cargo.lock: run the workflow 'FOSS scan' and merge its pull request into dev"
-            if [[ "$GITHUB_REF" == refs/tags/* ]]; then echo "::error::$msg"; exit 1; fi
-            echo "::warning::$msg; wheels and package carry no third-party notices"
-          fi
+        uses: blessia-blessini/legattice@v1
+        timeout-minutes: 20
+        continue-on-error: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        with:
+          check: 'true'
+          require-scan: 'true'
+
+      - name: Notices for the wheels and the package
+        if: steps.check.outcome == 'success'
+        run: mkdir -p notices && cp foss/THIRD-PARTY-NOTICES.md notices/
+
+      # The gate reads foss/notices.json, so only after it was found up to date.
+      - name: Licence gate (Legattice)
+        if: steps.check.outcome == 'success'
+        timeout-minutes: 5
+        run: node legattice/src/scan/cli.mjs gate --product . $BLOCK
+
+      # Also after a failed gate, so one run reports everything.
+      - name: Vulnerability audit (Legattice; RustSec)
+        if: success() || failure()
+        timeout-minutes: 30
+        run: node legattice/src/scan/cli.mjs audit --product . --install-tools $BLOCK
 
       - uses: actions/upload-artifact@v7
-        if: steps.check.outputs.found == 'true'
+        if: steps.check.outcome == 'success'
         with:
           name: third-party-notices
           path: notices/
@@ -134,11 +157,13 @@ jobs:
       matrix:
         include:
           # Linux on 22.04: its glibc 2.35 is the oldest the binaries and wheels need
-          - { name: linux-x64,     runner: ubuntu-22.04,     target: x86_64-unknown-linux-gnu }
+          # oldest_python: also test the wheel on Python 3.8, on the runners where the
+          # pip install tests after publishing use 3.8 - so a tag is never the first test
+          - { name: linux-x64,     runner: ubuntu-22.04,     target: x86_64-unknown-linux-gnu, oldest_python: "3.8" }
           - { name: linux-arm64,   runner: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
-          - { name: windows-x64,   runner: windows-latest,   target: x86_64-pc-windows-msvc }
+          - { name: windows-x64,   runner: windows-latest,   target: x86_64-pc-windows-msvc,   oldest_python: "3.8" }
           - { name: windows-arm64, runner: windows-11-arm,   target: aarch64-pc-windows-msvc }
-          - { name: macos-x64,     runner: macos-15-intel,   target: x86_64-apple-darwin }
+          - { name: macos-x64,     runner: macos-15-intel,   target: x86_64-apple-darwin,      oldest_python: "3.8" }
           - { name: macos-arm64,   runner: macos-15,         target: aarch64-apple-darwin }
     env:
       EXE: ${{ startsWith(matrix.runner, 'windows') && '.exe' || '' }}
@@ -184,7 +209,7 @@ jobs:
 
       - name: Check the wheel carries the third-party notices
         if: needs.notices.outputs.found == 'true'
-        run: python -m zipfile -l dist/*.whl | grep -q "ka3005p/THIRD-PARTY-NOTICES.txt"
+        run: python -m zipfile -l dist/*.whl | grep -q "ka3005p/THIRD-PARTY-NOTICES.md"
 
       - name: Install Python wheel
         run: python -m pip install --disable-pip-version-check dist/*.whl
@@ -193,6 +218,19 @@ jobs:
         run: |
           python scripts/smoke_test.py --cli "target/${{ matrix.target }}/release/ka3005p$EXE" --python
           python scripts/smoke_test.py --cli "target/${{ matrix.target }}/release/psuctl$EXE"
+
+      - name: Oldest supported Python
+        if: matrix.oldest_python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.oldest_python }}
+
+      - name: Smoke test the wheel on the oldest supported Python
+        if: matrix.oldest_python
+        run: |
+          python -c "import sys; print(sys.version)"
+          python -m pip install --disable-pip-version-check dist/*.whl
+          python scripts/smoke_test.py --python
 
       - name: Stage artifacts
         run: |
@@ -311,7 +349,9 @@ jobs:
 
   package:
     name: package + download page
-    needs: [notices, build-test, macos-universal]
+    # sdist and crate-dropin too: on a tag this job makes the public GitHub Release,
+    # which must not appear while a test of what gets published is still red
+    needs: [notices, build-test, macos-universal, sdist, crate-dropin]
     runs-on: ubuntu-24.04
     permissions:
       contents: write       # only the release step needs it, on tag pushes
@@ -346,21 +386,37 @@ jobs:
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
           echo "version $version, publish packages: $publish"
 
-      - uses: actions/download-artifact@v8
+      - name: Check out Legattice (its commands)
         if: needs.notices.outputs.found == 'true'
+        uses: actions/checkout@v7
         with:
-          name: third-party-notices
-          path: notices
+          repository: blessia-blessini/legattice
+          ref: v1
+          path: legattice
+          persist-credentials: false
+
+      # One CycloneDX SBOM per platform of foss/notices-config.json, from the
+      # committed foss/notices.json (job notices checked it), in one zip, and the
+      # notices: Legattice docs/notices.md 6.1.
+      - name: SBOMs and notices for the release (Legattice release-files)
+        if: needs.notices.outputs.found == 'true'
+        timeout-minutes: 5
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: node legattice/src/scan/cli.mjs release-files --product . --out-dir release-files --version "$VERSION"
 
       - name: Collect files and write DOWNLOADS.md
         env:
           VERSION: ${{ steps.version.outputs.version }}
           TAG: ${{ steps.version.outputs.tag }}
-          NOTICES: ${{ needs.notices.outputs.found == 'true' && 'notices/THIRD-PARTY-NOTICES.txt' || '' }}
+          FOUND: ${{ needs.notices.outputs.found }}
         run: |
+          notices=()
+          if [ "$FOUND" = true ]; then
+            notices=(--notices release-files/THIRD-PARTY-NOTICES.md --sbom "release-files/psuctl_${VERSION}_sbom.zip")
+          fi
           python3 scripts/make_release_page.py --in in --out release \
-            --version "$VERSION" --repo "$GITHUB_REPOSITORY" ${TAG:+--tag "$TAG"} \
-            ${NOTICES:+--notices "$NOTICES"}
+            --version "$VERSION" --repo "$GITHUB_REPOSITORY" ${TAG:+--tag "$TAG"} "${notices[@]}"
           ls -l release
           cat release/DOWNLOADS.md >> "$GITHUB_STEP_SUMMARY"   # the page, on this run's summary
 
@@ -385,50 +441,12 @@ jobs:
               --title "psuctl $TAG" --notes-file release/DOWNLOADS.md
           fi
 
-  # ---- crates.io ----------------------------------------------------------------
-  crate-publish:
-    name: publish crate psuctl to crates.io
-    needs: [package, crate-dropin, sdist]
-    if: needs.package.outputs.publish == 'true'
-    runs-on: ubuntu-22.04
-    environment: crates-io  # repo Settings -> Environments: required reviewer = approval click
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
-
-      # The first version needs an API token (repository secret, set by the maintainer).
-      # Afterwards: switch to crates.io Trusted Publishing and delete the token.
-      - name: cargo publish
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-        run: cargo publish --locked
-
-  crate-verify:
-    name: drop-in test against psuctl from crates.io
-    needs: [package, crate-publish]
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
-
-      - name: cargo add psuctl from crates.io (retries while the index updates), run
-        working-directory: dropin-test
-        env:
-          VERSION: ${{ needs.package.outputs.version }}
-        run: |
-          for i in $(seq 1 10); do
-            cargo add "psuctl@=$VERSION" --rename ka3005p && break
-            echo "psuctl $VERSION not in the index yet, retry $i/10 in 30 s"; sleep 30
-          done
-          grep -q "psuctl" Cargo.toml || { echo "::error::psuctl $VERSION not found on crates.io"; exit 1; }
-          cargo run
-
-  # ---- PyPI ---------------------------------------------------------------------
+  # ---- TestPyPI: the rehearsal comes first, so nothing permanent is published ---
+  # ---- before it passed ------------------------------------------------------
   testpypi-publish:
     name: publish psuctl to TestPyPI (rehearsal)
-    needs: [package, sdist, crate-verify]
+    needs: [package, sdist]
+    if: needs.package.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     environment: testpypi   # Trusted Publishing: no token; see README "Releasing"
     permissions:
@@ -453,6 +471,7 @@ jobs:
         with:
           repository-url: https://test.pypi.org/legacy/
           packages-dir: dist/
+          skip-existing: true   # a re-run after a partial upload completes it
 
   testpypi-install:
     name: pip install from TestPyPI (${{ matrix.runner }}, Python ${{ matrix.python }})
@@ -482,15 +501,56 @@ jobs:
           VERSION: ${{ needs.package.outputs.version }}
         run: |
           for i in $(seq 1 10); do
-            python -m pip install --disable-pip-version-check --no-cache-dir --index-url https://test.pypi.org/simple/ "psuctl==$VERSION" && ok=1 && break
+            python -m pip install --disable-pip-version-check --no-cache-dir --only-binary psuctl --index-url https://test.pypi.org/simple/ "psuctl==$VERSION" && ok=1 && break
             echo "psuctl $VERSION not installable yet, retry $i/10 in 30 s"; sleep 30
           done
           test -n "$ok" || { echo "::error::pip install psuctl==$VERSION failed"; exit 1; }
           python scripts/smoke_test.py --python
 
+  # ---- crates.io ----------------------------------------------------------------
+  crate-publish:
+    name: publish crate psuctl to crates.io
+    needs: [package, testpypi-install]
+    runs-on: ubuntu-22.04
+    environment: crates-io  # repo Settings -> Environments: required reviewer = approval click
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+
+      # The first version needs an API token: a secret of the environment crates-io
+      # (not of the repository), so only this approved job can read it. Afterwards:
+      # switch to crates.io Trusted Publishing and delete the token.
+      - name: cargo publish
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: cargo publish --locked
+
+  crate-verify:
+    name: drop-in test against psuctl from crates.io
+    needs: [package, crate-publish]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+
+      - name: cargo add psuctl from crates.io (retries while the index updates), run
+        working-directory: dropin-test
+        env:
+          VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          for i in $(seq 1 10); do
+            cargo add "psuctl@=$VERSION" --rename ka3005p && break
+            echo "psuctl $VERSION not in the index yet, retry $i/10 in 30 s"; sleep 30
+          done
+          grep -q "psuctl" Cargo.toml || { echo "::error::psuctl $VERSION not found on crates.io"; exit 1; }
+          cargo run
+
+  # ---- PyPI (last: after crates.io, so both registries stay in step) ---
   pypi-publish:
     name: publish psuctl to PyPI
-    needs: [package, sdist, testpypi-install]
+    needs: [package, sdist, crate-verify]
     runs-on: ubuntu-24.04
     environment: pypi       # required reviewer = approval click; Trusted Publishing
     permissions:
@@ -514,6 +574,7 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist/
+          skip-existing: true   # a re-run after a partial upload completes it
 
   pypi-install:
     name: pip install from PyPI (${{ matrix.runner }}, Python ${{ matrix.python }})
@@ -543,7 +604,7 @@ jobs:
           VERSION: ${{ needs.package.outputs.version }}
         run: |
           for i in $(seq 1 10); do
-            python -m pip install --disable-pip-version-check --no-cache-dir "psuctl==$VERSION" && ok=1 && break
+            python -m pip install --disable-pip-version-check --no-cache-dir --only-binary psuctl "psuctl==$VERSION" && ok=1 && break
             echo "psuctl $VERSION not installable yet, retry $i/10 in 30 s"; sleep 30
           done
           test -n "$ok" || { echo "::error::pip install psuctl==$VERSION failed"; exit 1; }

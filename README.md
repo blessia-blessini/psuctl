@@ -2,7 +2,7 @@
 [![Crates.io](https://img.shields.io/crates/v/psuctl.svg)](https://crates.io/crates/psuctl)
 [![PyPI](https://img.shields.io/pypi/v/psuctl.svg)](https://pypi.org/project/psuctl/)
 [![documentation](https://docs.rs/psuctl/badge.svg)](https://docs.rs/psuctl)
-![GitHub](https://img.shields.io/github/license/blessia-blessini/psuctl)
+![License](https://img.shields.io/crates/l/psuctl)
 
 # psuctl (formerly KA3005P)
 Command line tool to control power supplies created by Korad, Tenma, RS, Velleman, Stamos, (and other clones) via their serial interface.
@@ -26,7 +26,7 @@ Install only one of the two Python packages: both provide the module `ka3005p`.
 > and are used here only to name the power supplies this tool works with.
 
 <p align="center">
-    <img src=KA3005P.png width="50%" height="50%">
+    <img src="https://raw.githubusercontent.com/blessia-blessini/psuctl/dev/KA3005P.png" width="50%" height="50%">
 </p>
 
 ## Usage
@@ -97,7 +97,7 @@ ps.enable()                                # output on; ps.disable() switches it
 print(ps.status)
 ```
 A `PowerSupply` may be used only from the thread that created it. More:
-[python/README.md](python/README.md).
+[python/README.md](https://github.com/blessia-blessini/psuctl/blob/dev/python/README.md).
 
 **From Rust** (`ka3005p = { package = "psuctl", version = "0.7.51" }`):
 
@@ -116,7 +116,7 @@ fn main() -> anyhow::Result<()> {
 API documentation: [docs.rs/psuctl](https://docs.rs/psuctl).
 
 ## Installation
-- **Download:** the [latest release](../../releases/latest) has the CLI for Windows, macOS and
+- **Download:** the [latest release](https://github.com/blessia-blessini/psuctl/releases/latest) has the CLI for Windows, macOS and
   Linux (x64 and arm64) and a page that says which file you need.
 - **With Rust:** `cargo install psuctl` installs both commands, `psuctl` and `ka3005p`.
 - **Python:** `pip install psuctl` (Python 3.8 or newer), then `import ka3005p`.
@@ -126,15 +126,21 @@ and nothing else.
 
 **Linux: permission for the serial port.** The supply appears as a serial device, usually
 `/dev/ttyACM0` (or `/dev/ttyUSB0` with a USB-RS232 adapter). Such devices belong to the group
-`dialout`, and only its members may open them. Without it, psuctl stops with an error such as
-`Permission denied` for the port. Add your user to the group once:
+`dialout`, and only its members may open them. Without it, `psuctl list` still finds the supply
+(it needs no access), but every command that talks to it stops with `Permission denied` and a
+hint on what to do. Add your user to the group once:
 ```bash
 ls -l /dev/ttyACM0                  # shows the group of the device, e.g. "root dialout"
 sudo usermod -aG dialout "$USER"    # -a: add to the group, keep the others
 ```
-Then **log out and in again** (or reboot): group changes count only for new logins.
-`groups` must now list `dialout`. On Arch Linux and some others the group is called `uucp`;
-use the group that `ls -l` shows. No `sudo` is needed to run psuctl itself.
+Then **log out and log in again, or restart**: group changes count only for new logins — until
+then, even after `usermod`, `Permission denied` stays. (`newgrp dialout` gives one terminal the
+group at once.) `groups` must now list `dialout`. On Arch Linux and some others the group is
+called `uucp`; use the group that `ls -l` shows. No `sudo` is needed to run psuctl itself.
+
+**Python: `No module named 'ka3005p'`** although `pip install psuctl` ran — psuctl went into a
+different Python than the one running your script. See
+[python/README.md — Troubleshooting](https://github.com/blessia-blessini/psuctl/blob/dev/python/README.md#troubleshooting).
 
 ## Building
 ```bash
@@ -150,7 +156,7 @@ through `/sys/class/tty`, without libudev.
 The Python module is built from this repository with [maturin](https://www.maturin.rs)
 inside a **virtual environment (venv)** in `.venv/`: maturin and the module are installed
 into the venv only, never into the system Python. Step-by-step instructions for
-Windows and Linux: [python/README.md — Building from Source](python/README.md#building-from-source).
+Windows and Linux: [python/README.md — Building from Source](https://github.com/blessia-blessini/psuctl/blob/dev/python/README.md#building-from-source).
 
 The code is `src/py_module.rs`, behind the Cargo feature `python_module` (as upstream). maturin
 builds the wheel from the small crate `python-module/`, which only switches that feature on; it
@@ -190,11 +196,12 @@ The last line says whether hardware was tested: `hardware: RUN on <port>` or
 
 1. **lint** — `cargo fmt --check`, `cargo clippy -D warnings` (whole workspace, and with the Python
    module), unit tests of the scripts.
-   **notices** — takes `foss/THIRD-PARTY-NOTICES.txt` if `foss/scan.json` names this `Cargo.lock`
-   (see *Third-party licences* below); on a tag a missing or outdated scan stops the run.
+   **notices** — Legattice checks that `foss/THIRD-PARTY-NOTICES.md` is current and was made from
+   this `Cargo.lock` (see *Third-party licences* below), checks every licence against the policy
+   and runs `cargo audit`; on a tag any of these failing stops the run.
 2. **build + smoke test** — on native GitHub-hosted runners, each with unit tests, release CLI,
    Python wheel (with the third-party notices inside), wheel install and the smoke test
-   **without hardware**:
+   **without hardware** (on the three x64 runners also on Python 3.8, the oldest supported):
 
    | | x64 (AMD64) | arm64 |
    | :--- | :--- | :--- |
@@ -214,17 +221,22 @@ The last line says whether hardware was tested: `hardware: RUN on <port>` or
    upstream `ka3005p` 0.7.0, runs unchanged against upstream and against the packaged `psuctl`.
 
 **Releasing:** push a tag. Any tag makes a GitHub Release with all files and `DOWNLOADS.md`
-as its text. Only the tag **`v<version>`** (the version in `Cargo.toml`) also publishes the
-packages, in this order, each followed by a test of what was published:
+as its text, once every build and test above passed. Only the tag **`v<version>`** (the version
+in `Cargo.toml`) also publishes the packages, in this order, each followed by a test of what was
+published — the rehearsal on TestPyPI first, so nothing permanent is published before it passed:
 
 | Job | Publishes / tests | Waits for |
 | :--- | :--- | :--- |
+| testpypi-publish | wheels + sdist on TestPyPI (rehearsal) | — |
+| testpypi-install | `pip install psuctl` (wheel only) from TestPyPI + smoke test, 8 runners, Python 3.8 and newest | — |
 | crate-publish | `psuctl` on crates.io | approval (environment `crates-io`) |
 | crate-verify | `dropin-test/` against `psuctl` from crates.io | — |
-| testpypi-publish | wheels + sdist on TestPyPI (rehearsal) | — |
-| testpypi-install | `pip install psuctl` from TestPyPI + smoke test, 8 runners, Python 3.8 and newest | — |
 | pypi-publish | wheels + sdist on PyPI | approval (environment `pypi`) |
 | pypi-install | the same pip test from PyPI | — |
+
+If a job fails after a publish, use *Re-run failed jobs* (never *Re-run all jobs*); an upload to
+TestPyPI or PyPI that stopped halfway is completed by the re-run. A running tag run is never
+cancelled by a newer push.
 
 ```bash
 git tag v0.7.51 && git push origin v0.7.51
@@ -234,10 +246,12 @@ A version on crates.io or PyPI can never be replaced: a mistake needs a new vers
 
 **One-time setup** (repository owner, on the websites; no token is ever written into the repo):
 - GitHub, *Settings → Environments*: create `crates-io` and `pypi` with yourself as
-  *required reviewer*, and `testpypi` without.
-- crates.io: the first version needs an API token as repository secret
-  `CARGO_REGISTRY_TOKEN` (scope *publish-new*, crate `psuctl`). Afterwards set up
-  *Trusted Publishing* for this repository and workflow `ci.yml`, and delete the token.
+  *required reviewer*, and `testpypi` without — **before the first tag**: GitHub creates a missing
+  environment by itself, without any approval rule, when a job names it.
+- crates.io: the first version needs an API token as a secret `CARGO_REGISTRY_TOKEN` **of the
+  environment `crates-io`** (not of the repository, so only the approved job can read it; scope
+  *publish-new*, crate `psuctl`). Afterwards set up *Trusted Publishing* for this repository,
+  workflow `ci.yml`, environment `crates-io`, and delete the token.
 - pypi.org and test.pypi.org: add a *pending trusted publisher* for project `psuctl`,
   this repository, workflow `ci.yml`, environment `pypi` (resp. `testpypi`).
 
@@ -258,19 +272,26 @@ their notices go with every copy. These come from a scan, never written by hand:
    ledger repository (the scan reads it with a read-only deploy key, secrets
    `LEGATTICE_LEDGER_REPOSITORY` and `LEGATTICE_LEDGER_KEY`); the public outputs carry the
    outcome, never the reasons or who decided.
-3. **Pull request** — when the scan's results differ from `foss/` on `dev`, the scan opens a
-   pull request into `dev` with only these files changed (needs *Settings → Actions → General
-   → Allow GitHub Actions to create and approve pull requests*):
+3. **Notices** — Legattice's `notices` command writes them from the scanned `Cargo.lock`, the
+   settings `foss/notices-config.json` (product, licence, build targets) and the decisions.
+   Only declared or decided licences enter, never what the scan merely detected; a copyleft
+   library (serialport: MPL-2.0) gets its full licence text and the link to the source of
+   exactly the version shipped.
+4. **Pull request** — when the results differ from `foss/` on `dev`, Legattice's
+   `notices-pull-request` opens a pull request into `dev` with only these files changed. If
+   GitHub refuses it (*Allow GitHub Actions to create and approve pull requests* not set), the
+   run's summary gives the `gh` commands to open it by hand:
 
    | File | What |
    | :--- | :--- |
-   | `foss/THIRD-PARTY-NOTICES.txt` | every library with its licence texts; goes into each wheel and the release |
-   | `foss/sbom.cyclonedx.json` | the bill of materials (CycloneDX) |
-   | `foss/notice-additions.json` | licences the decisions add beyond what packages declare |
-   | `foss/scan.json` | which `Cargo.lock` was scanned |
+   | `foss/THIRD-PARTY-NOTICES.md` | every library with its licence, copyright and licence text; goes into each wheel and the release |
+   | `foss/notices.json` | the same as data |
+   | `foss/notice-additions.json` | licences the decisions add beyond what packages declare, and which `Cargo.lock` was scanned |
 
-4. **Release** — CI uses the notices only if `foss/scan.json` names the `Cargo.lock` being built:
-   after a dependency change, scan again and merge the pull request before tagging.
+5. **Release** — CI uses the notices only if `foss/notice-additions.json` names the `Cargo.lock`
+   being built: after a dependency change, scan again and merge the pull request before tagging.
+   The release gets one SBOM (CycloneDX) per build target, made by Legattice `release-files`
+   (`psuctl_<version>_sbom.zip`); none is committed.
 
 ## Known working power supplies
 If this tool works for you please add your device to this list:
@@ -292,12 +313,12 @@ For more details check out the `ramp.py` script in `scripts/ramp.py`.
 # License
 Licensed under either of
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or
+- Apache License, Version 2.0 ([LICENSE-APACHE](https://github.com/blessia-blessini/psuctl/blob/dev/LICENSE-APACHE) or
   https://www.apache.org/licenses/LICENSE-2.0)
 
-- MIT license ([LICENSE](LICENSE) or https://opensource.org/licenses/MIT)
+- MIT license ([LICENSE](https://github.com/blessia-blessini/psuctl/blob/dev/LICENSE) or https://opensource.org/licenses/MIT)
 
 at your option.
 
-Contributing: pull requests need the [Contributor Licence Agreement](CLA.md) (one comment on your
-first pull request). Privacy: psuctl collects no data at all, see [PRIVACY.md](PRIVACY.md).
+Contributing: pull requests need the [Contributor Licence Agreement](https://github.com/blessia-blessini/psuctl/blob/dev/CLA.md) (one comment on your
+first pull request). Privacy: psuctl collects no data at all, see [PRIVACY.md](https://github.com/blessia-blessini/psuctl/blob/dev/PRIVACY.md).

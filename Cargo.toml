@@ -8,8 +8,12 @@ members = ["python-module"]
 version = "0.7.51"
 
 [workspace.dependencies]
-# abi3-py38: one wheel per platform serves every Python >= 3.8
-pyo3 = { version = "0.27.1", features = ["abi3-py38"] }
+# No features here: the published library must not force pyo3's abi3 on users
+# who enable python_module (as upstream). abi3-py38 is set where the wheel is
+# built, in python-module/Cargo.toml.
+# 0.29: fixes GHSA-36hh-v3qg-5jq4 and GHSA-chgr-c6px-7xpp of 0.27; not 0.30, which
+# dropped Python 3.8 (no abi3-py38) while psuctl supports Python >= 3.8.
+pyo3 = { version = "0.29" }
 
 [package]
 # Published as "psuctl"; the library and the commands keep the name ka3005p, so
@@ -30,9 +34,18 @@ description = "CLI and library to remote control Korad KA3005P and compatible be
 repository = "https://github.com/blessia-blessini/psuctl"
 keywords = ["power-supply", "remote-control", "serial", "ka3005p", "korad"]
 categories = ["command-line-utilities"]
-# The README photo is not needed to build; crates.io shows it from the GitHub
-# repository, and a published crate version can never be deleted.
-exclude = ["KA3005P.png"]
+# What crates.io receives, and nothing else (a published version can never be
+# deleted): the code, the manifest, the lock file, the README and the licences.
+# Not: foss/ (scan output, about 3 MB; the notices go with binaries and wheels),
+# CI, scripts, docs, the README photo (crates.io shows it from GitHub).
+include = [
+    "/src/**",
+    "/Cargo.toml",
+    "/Cargo.lock",
+    "/README.md",
+    "/LICENSE",
+    "/LICENSE-APACHE",
+]
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 

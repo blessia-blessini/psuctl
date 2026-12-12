@@ -50,8 +50,9 @@ jobs:
     permissions:
       contents: read
       actions: read
-    # @main, as in Lattice's build: same owner, an accepted risk.
-    uses: blessia-blessini/legattice/.github/workflows/scan.yml@main
+    # @v1: Legattice's major version tag, moved to each v1.x.y release; the
+    # scanner has the same owner as psuctl, an accepted risk.
+    uses: blessia-blessini/legattice/.github/workflows/scan.yml@v1
     with:
       repository: ${{ github.repository }}
       ref: ${{ github.sha }}
@@ -65,16 +66,18 @@ jobs:
       ledger_repository: ${{ secrets.LEGATTICE_LEDGER_REPOSITORY }}
       ledger_key: ${{ secrets.LEGATTICE_LEDGER_KEY }}
 
-  # Keeps foss/ on dev up to date with the scan, as Lattice's build does (job
-  # notices-to-dev there): if the scan's notices, SBOM or notice additions differ
-  # from those committed on dev, a branch made FROM dev with only foss/ changed is
-  # pushed and a pull request into dev opened, never two for the same scanned
-  # commit. foss/scan.json records which Cargo.lock was scanned; ci.yml (job
-  # notices) checks it against the Cargo.lock it builds.
+  # Keeps foss/ on dev up to date with the scan, all by Legattice (docs/notices.md
+  # 4.6): if the notices or the notice additions (with the Cargo.lock the scan read)
+  # differ from those committed on dev, a branch made FROM dev with only those files
+  # changed is pushed and a pull request into dev opened, never two for the same
+  # scanned commit. When GitHub refuses the pull request, the run's summary has the
+  # commands to open it by hand. ci.yml (job notices) checks that dev's Cargo.lock is
+  # the scanned one.
   notices-to-dev:
-    name: SBOM and notices on dev up to date? (pull request if not)
+    name: notices on dev up to date? (pull request if not)
     needs: foss-scan
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
       contents: write         # push the branch
       pull-requests: write    # open the pull request
@@ -83,80 +86,46 @@ jobs:
         with:
           ref: dev
 
+      # The scanned commit: the notices are made from its lock file and settings.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: scanned
+
       - uses: actions/download-artifact@v8
         with:
           name: ${{ needs.foss-scan.outputs.results_artifact }}
           path: results
 
-      - name: Compare with foss/ on dev; open a pull request if they differ
+      # Third-party notices from the scanned Cargo.lock, the settings
+      # foss/notices-config.json and the notice additions this scan's ledger
+      # decided. Not ORT's notices (NOTICE_DEFAULT): they list the licences ORT
+      # detected, not the decided ones (Legattice docs/notices.md, issue #1).
+      # Fails without writing if an addition does not match the crate's files.
+      # The action at Legattice's repository root; @v1 as the scan above.
+      - name: Third-party notices (Legattice)
+        uses: blessia-blessini/legattice@v1
+        timeout-minutes: 20
+        with:
+          product: scanned
+          additions: ${{ github.workspace }}/results/topics/notice-additions.json
+          out-dir: ${{ github.workspace }}/made
+
+      - name: Check out Legattice (its commands)
+        uses: actions/checkout@v7
+        with:
+          repository: blessia-blessini/legattice
+          ref: v1
+          path: legattice
+          persist-credentials: false
+
+      - name: Notices pull request into dev (Legattice)
+        timeout-minutes: 10
         env:
           GH_TOKEN: ${{ github.token }}
           SCANNED: ${{ github.sha }}
           SCANNED_REF: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          mkdir -p new
-          cp results/report/Cargo/NOTICE_DEFAULT       new/THIRD-PARTY-NOTICES.txt
-          cp results/report/Cargo/bom.cyclonedx.json   new/sbom.cyclonedx.json
-          cp results/topics/notice-additions.json      new/notice-additions.json
-          lock=$(gh api "repos/$GITHUB_REPOSITORY/contents/Cargo.lock?ref=$SCANNED" --jq .sha)
-          printf '{\n  "format": 1,\n  "cargoLock": "%s"\n}\n' "$lock" > new/scan.json
-
-          # The SBOM changes on every scan in 3 places that say nothing about the
-          # dependencies: serial number, timestamp, the scanned commit in bom-refs.
-          norm() {
-            jq -S 'del(.serialNumber, .metadata.timestamp)
-                   | walk(if type == "string" then gsub("@[0-9a-f]{40}"; "@<commit>") else . end)' "$1"
-          }
-          changed=""
-          for f in THIRD-PARTY-NOTICES.txt scan.json; do
-            cmp -s "new/$f" "foss/$f" || changed="$changed $f"
-          done
-          # notice-additions.json: its "source" (date, commit, run) changes on every
-          # scan; only the additions themselves count.
-          if [ ! -f foss/notice-additions.json ] ||
-             [ "$(jq -S .additions new/notice-additions.json)" != "$(jq -S .additions foss/notice-additions.json)" ]; then
-            changed="$changed notice-additions.json"
-          fi
-          if [ ! -f foss/sbom.cyclonedx.json ] || [ "$(norm new/sbom.cyclonedx.json)" != "$(norm foss/sbom.cyclonedx.json)" ]; then
-            changed="$changed sbom.cyclonedx.json"
-          fi
-          if [ -z "$changed" ]; then
-            echo "### SBOM and notices on dev are up to date" | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          echo "Different from dev:$changed"
-
-          SHORT=${SCANNED:0:12}
-          BRANCH="foss-notices-$SHORT"
-          TITLE="CHORE: SBOM and third-party notices from the FOSS scan of $SCANNED_REF ($SHORT)"
-          # Any state: open (waiting), merged (done) or closed (declined) - a re-run
-          # never opens a second one.
-          EXISTING=$(gh pr list --base dev --head "$BRANCH" --state all --json state,url --jq '.[0] // empty | "\(.state) \(.url)"')
-          if [ -n "$EXISTING" ]; then
-            echo "### Pull request for this scan already exists: $EXISTING" | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          if ! git ls-remote --exit-code --heads origin "$BRANCH" > /dev/null 2>&1; then
-            mkdir -p foss
-            cp new/* foss/
-            git config user.name  "GitHub Actions"
-            git config user.email "actions@github.com"
-            git switch -c "$BRANCH"
-            git add foss
-            git commit -m "$TITLE" \
-              -m "Changed:$changed. From FOSS scan run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID of $SCANNED_REF at $SHORT."
-            git push origin "$BRANCH"
-          fi
-          if ! URL=$(gh pr create --base dev --head "$BRANCH" --title "$TITLE" \
-                --body "The FOSS scan of \`$SCANNED_REF\` at \`$SHORT\` differs from \`foss/\` on dev in:$changed. This brings the scan's files to dev unchanged; \`foss/scan.json\` names the scanned \`Cargo.lock\`, which ci.yml checks before a release. Made by run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID." \
-                2> pr-error.txt); then
-            cat pr-error.txt >&2
-            if grep -qi "not permitted to create or approve pull requests" pr-error.txt; then
-              echo "::error title=Pull request not opened::GitHub Actions may not open pull requests here. Settings -> Actions -> General -> Workflow permissions: tick 'Allow GitHub Actions to create and approve pull requests', Save; then re-run this job (branch $BRANCH is pushed and reused)."
-            else
-              echo "::error title=Pull request not opened::gh pr create failed (log above). Re-run this job, or open a pull request from $BRANCH into dev by hand."
-            fi
-            exit 1
-          fi
-          echo "### Pull request into dev opened: $URL" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: >-
+          node legattice/src/scan/cli.mjs notices-pull-request --product . --made made
+          --scanned results/topics/notice-additions.json --base dev
+          --commit "$SCANNED" --ref "$SCANNED_REF"

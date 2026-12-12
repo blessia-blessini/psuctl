@@ -138,7 +138,7 @@ class MakeReleasePageTest(unittest.TestCase):
 
     def test_notices_published_checksummed_and_named_on_page(self):
         fake_artifacts(self.in_dir)
-        notices = self.tmp / "NOTICE_DEFAULT"
+        notices = self.tmp / "THIRD-PARTY-NOTICES.md"
         notices.write_text("third-party licences", encoding="utf-8")
         self.assertEqual(self.run_main("--tag", VERSION, "--notices", str(notices)), 0)
         self.assertEqual((self.out_dir / mrp.NOTICES_FILE).read_text(encoding="utf-8"),
@@ -154,6 +154,28 @@ class MakeReleasePageTest(unittest.TestCase):
         page = (self.out_dir / mrp.PAGE_FILE).read_text(encoding="utf-8")
         self.assertNotIn("Third-party licences", page)
         self.assertFalse((self.out_dir / mrp.NOTICES_FILE).exists())
+
+    def test_sbom_zip_published_checksummed_and_named_on_page(self):
+        fake_artifacts(self.in_dir)
+        notices = self.tmp / "THIRD-PARTY-NOTICES.md"
+        notices.write_text("third-party licences", encoding="utf-8")
+        sbom = self.tmp / f"psuctl_{VERSION}_sbom.zip"
+        sbom.write_bytes(b"PK\x03\x04 sboms")
+        self.assertEqual(self.run_main("--tag", VERSION, "--notices", str(notices), "--sbom", str(sbom)), 0)
+        self.assertEqual((self.out_dir / sbom.name).read_bytes(), b"PK\x03\x04 sboms")
+        sums = (self.out_dir / mrp.CHECKSUM_FILE).read_text(encoding="utf-8")
+        self.assertIn(f"  {sbom.name}\n", sums)
+        page = (self.out_dir / mrp.PAGE_FILE).read_text(encoding="utf-8")
+        self.assertIn(f"/releases/download/{VERSION}/{sbom.name})", page)
+
+    def test_sbom_without_notices_or_file_fails(self):
+        fake_artifacts(self.in_dir)
+        sbom = self.tmp / "s.zip"
+        sbom.write_bytes(b"x")
+        self.assertEqual(self.run_main("--sbom", str(sbom)), 1)
+        notices = self.tmp / "n.md"
+        notices.write_text("n", encoding="utf-8")
+        self.assertEqual(self.run_main("--notices", str(notices), "--sbom", str(self.tmp / "nope.zip")), 1)
 
     def test_missing_notices_file_fails(self):
         fake_artifacts(self.in_dir)

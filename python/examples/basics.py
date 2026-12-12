@@ -13,7 +13,7 @@ power_supply = PowerSupply(devices[0])
 
 # Prepare output voltage and current
 power_supply.voltage = 12.0
-power_supply = 0.5
+power_supply.current = 0.5
 
 # Turn on the output
 power_supply.enable()

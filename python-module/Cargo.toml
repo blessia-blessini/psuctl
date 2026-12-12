@@ -18,4 +18,6 @@ crate-type = ["cdylib"]
 [dependencies]
 psuctl = { path = "..", features = ["python_module"] }
 # extension-module: a Python extension does not link libpython itself
-pyo3 = { workspace = true, features = ["extension-module"] }
+# abi3-py38: one wheel per platform serves every Python >= 3.8 (only here, in
+# the crate that builds the wheel; the published library stays feature-free)
+pyo3 = { workspace = true, features = ["extension-module", "abi3-py38"] }
