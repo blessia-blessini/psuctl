@@ -50,8 +50,9 @@ jobs:
     permissions:
       contents: read
       actions: read
-    # @main: the scanner has the same owner as psuctl, an accepted risk.
-    uses: blessia-blessini/legattice/.github/workflows/scan.yml@main
+    # @v1: Legattice's major version tag, moved to each v1.x.y release; the
+    # scanner has the same owner as psuctl, an accepted risk.
+    uses: blessia-blessini/legattice/.github/workflows/scan.yml@v1
     with:
       repository: ${{ github.repository }}
       ref: ${{ github.sha }}
@@ -74,6 +75,7 @@ jobs:
     name: SBOM and notices on dev up to date? (pull request if not)
     needs: foss-scan
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
       contents: write         # push the branch
       pull-requests: write    # open the pull request
@@ -98,9 +100,10 @@ jobs:
       # decided. Not ORT's notices (NOTICE_DEFAULT): they list the licences ORT
       # detected, not the decided ones (Legattice docs/notices.md, issue #1).
       # Fails without writing if an addition does not match the crate's files.
-      # @main: same owner as psuctl, an accepted risk (as the scan above).
+      # The action at Legattice's repository root; @v1 as the scan above.
       - name: Third-party notices (Legattice)
-        uses: blessia-blessini/legattice/.github/actions/notices@main
+        uses: blessia-blessini/legattice@v1
+        timeout-minutes: 20
         with:
           product: scanned
           additions: ${{ github.workspace }}/results/topics/notice-additions.json
