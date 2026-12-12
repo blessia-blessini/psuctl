@@ -63,7 +63,7 @@ Options:
 **Everyday commands**
 
 ```bash
-psuctl list                    # supplies found by their USB id, e.g. ["COM5"] or ["/dev/ttyACM0"]
+psuctl list                    # supplies found by their USB id, with port name (e.g. COM5) - see below
 psuctl list --verbose          # every serial port, also RS232 adapters
 psuctl status                  # measured and set values, mode, output state (example below)
 psuctl voltage 5.0             # voltage setpoint, volts
@@ -74,6 +74,16 @@ psuctl save 1                  # store the panel settings in memory 1..5 (load 1
 psuctl -d COM5 status          # a port by hand (Linux: -d /dev/ttyACM0)
 psuctl voltage --help          # help for one command
 ```
+
+`list` prints, for each supply, a Rust debug listing over several lines:
+
+```text
+[ SerialPortInfo { port_name: "COM5", port_type: UsbPort( UsbPortInfo { vid: 0x0416, pid: 0x5011,
+  serial_number: Some("…"), manufacturer: Some("www.KORAD.com.cn"), product: Some("…") } ) } ]
+```
+(shortened; the real output puts each field on its own line). It contains the USB serial number of
+your supply: hide it before you share the output. Only the port names: `PowerSupply.list_power_supplies()`
+from Python (below).
 
 `status` prints the measured values and, in brackets, the setpoints:
 

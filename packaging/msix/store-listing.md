@@ -89,9 +89,10 @@ The package itself is made by CI (job `msix-bundle`, artifact `psuctl-msixbundle
 
 > © 2016 Nicola Coretti, © 2026 Blessia. MIT OR Apache-2.0.
 
-**Screenshots** (at least one, desktop, 1366 × 768 or larger): a terminal window showing
-`psuctl --help` and `psuctl status` with a supply connected. Take them on the bench; output shown must be
-real.
+**Screenshots** (at least one, desktop, 1366 × 768 or larger): [screenshots/psuctl-status.png](screenshots/psuctl-status.png),
+1366 × 768, real output from a connected supply (`--version`, `status`, `ovp on`, `power on`). Taken with
+a script that sizes the window exactly and shows a neutral `PS> ` prompt. Never show `psuctl list`
+unedited: it prints the USB serial number of the supply.
 
 **Store logos:** the listing's own 1:1 logo (300 × 300 or larger) is uploaded separately from the
 package's logos (`Assets/`); use the same lightning-bolt design until a final one exists.
