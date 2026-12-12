@@ -1,10 +1,10 @@
 {
   "bomFormat" : "CycloneDX",
   "specVersion" : "1.6",
-  "serialNumber" : "urn:uuid:f4b759d8-9de1-4566-a248-ea51bb49971c",
+  "serialNumber" : "urn:uuid:25257398-7bf1-4749-bad3-cd55dd895379",
   "version" : 1,
   "metadata" : {
-    "timestamp" : "2026-12-07T23:37:01Z",
+    "timestamp" : "2026-12-12T15:41:02Z",
     "tools" : {
       "components" : [
         {
@@ -16,7 +16,7 @@
     },
     "component" : {
       "type" : "application",
-      "bom-ref" : "https://github.com/blessia-blessini/psuctl.git@9b05dd0f9f92f0bae15916fd48e8a5406a9696b1",
+      "bom-ref" : "https://github.com/blessia-blessini/psuctl.git@2fc6dc38886030633e277d4dbcd52275f7d300ae",
       "group" : "",
       "name" : "psuctl",
       "version" : "0.7.51",
@@ -11292,7 +11292,7 @@
   ],
   "dependencies" : [
     {
-      "ref" : "https://github.com/blessia-blessini/psuctl.git@9b05dd0f9f92f0bae15916fd48e8a5406a9696b1",
+      "ref" : "https://github.com/blessia-blessini/psuctl.git@2fc6dc38886030633e277d4dbcd52275f7d300ae",
       "dependsOn" : [
         "Crate::anyhow:1.0.100",
         "Crate::clap:4.5.51",
