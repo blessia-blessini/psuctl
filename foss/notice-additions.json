@@ -3,12 +3,18 @@
   "source": {
     "product": {
       "repository": "blessia-blessini/psuctl",
-      "ref": "2fc6dc38886030633e277d4dbcd52275f7d300ae"
+      "ref": "2560e5238895967ba880e034e2b582ba63ac71aa"
     },
     "date": "2026-12-12",
-    "legattice": "e6e05674888ad906d6d931a131120ef6965fae40",
+    "legattice": "7e024db08ee281630d82d9b46ded7f43c887af57",
     "ledger": "2612993eb3055cb0bc829355da20289181f2fb6f",
-    "run": "https://github.com/blessia-blessini/psuctl/actions/runs/48991261783"
+    "run": "https://github.com/blessia-blessini/psuctl/actions/runs/49013919014",
+    "locks": [
+      {
+        "file": "Cargo.lock",
+        "sha256": "ed5dc9e10afee389be496415c52918b5977f03453e430d24a59704781857e5fc"
+      }
+    ]
   },
   "additions": [
     {
