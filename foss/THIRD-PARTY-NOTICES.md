@@ -46,7 +46,7 @@ Weak copyleft, MPL-2.0: serialport 4.8.1.
 | anstyle-wincon | 3.0.10 | Rust crate | MIT OR Apache-2.0 | MIT | linked | win-x64, win-arm64 |
 | anyhow | 1.0.100 | Rust crate | MIT OR Apache-2.0 | MIT | linked | all |
 | backtrace | 0.3.76 | Rust crate | MIT OR Apache-2.0 | MIT | linked | all |
-| base64 | 0.22.1 | Rust crate | MIT OR Apache-2.0 | MIT | linked | macos-x64, macos-arm64 |
+| base64 | 0.23.1 | Rust crate | MIT OR Apache-2.0 | MIT | linked | macos-x64, macos-arm64 |
 | bitflags | 1.3.2 | Rust crate | MIT OR Apache-2.0 | MIT | linked | linux-x64, linux-arm64, macos-x64, macos-arm64 |
 | bitflags | 2.10.0 | Rust crate | MIT OR Apache-2.0 | MIT | linked | linux-x64, linux-arm64, macos-x64, macos-arm64 |
 | cfg-if | 1.0.4 | Rust crate | MIT OR Apache-2.0 | MIT | linked | all |
@@ -63,10 +63,10 @@ Weak copyleft, MPL-2.0: serialport 4.8.1.
 | equivalent | 1.0.2 | Rust crate | Apache-2.0 OR MIT | Apache-2.0 | linked | macos-x64, macos-arm64 |
 | getrandom | 0.3.4 | Rust crate | MIT OR Apache-2.0 | MIT | linked | all |
 | gimli | 0.32.3 | Rust crate | MIT OR Apache-2.0 | MIT | linked | linux-x64, linux-arm64, macos-x64, macos-arm64 |
-| hashbrown | 0.16.0 | Rust crate | MIT OR Apache-2.0 | MIT | linked | macos-x64, macos-arm64 |
+| hashbrown | 0.17.2 | Rust crate | MIT OR Apache-2.0 | MIT | linked | macos-x64, macos-arm64 |
 | heck | 0.5.0 | Rust crate | MIT OR Apache-2.0 | MIT | build-time | all |
 | human-panic | 2.0.4 | Rust crate | MIT OR Apache-2.0 | MIT | linked | all |
-| indexmap | 2.12.0 | Rust crate | Apache-2.0 OR MIT | Apache-2.0 | linked | macos-x64, macos-arm64 |
+| indexmap | 2.15.0 | Rust crate | Apache-2.0 OR MIT | Apache-2.0 | linked | macos-x64, macos-arm64 |
 | io-kit-sys | 0.4.1 | Rust crate | MIT OR Apache-2.0 | MIT | linked | macos-x64, macos-arm64 |
 | is_terminal_polyfill | 1.70.2 | Rust crate | MIT OR Apache-2.0 | MIT | linked | all |
 | jiff | 0.2.15 | Rust crate | Unlicense OR MIT | Unlicense | linked | all |
@@ -81,7 +81,7 @@ Weak copyleft, MPL-2.0: serialport 4.8.1.
 | once_cell | 1.21.3 | Rust crate | MIT OR Apache-2.0 | MIT | linked | all |
 | once_cell_polyfill | 1.70.2 | Rust crate | MIT OR Apache-2.0 | MIT | linked | win-x64, win-arm64 |
 | os_info | 3.12.0 | Rust crate | MIT | MIT | linked | all |
-| plist | 1.8.0 | Rust crate | MIT | MIT | linked | macos-x64, macos-arm64 |
+| plist | 1.10.5 | Rust crate | MIT | MIT | linked | macos-x64, macos-arm64 |
 | powerfmt | 0.2.0 | Rust crate | MIT OR Apache-2.0 | MIT | linked | macos-x64, macos-arm64 |
 | proc-macro2 | 1.0.103 | Rust crate | MIT OR Apache-2.0 | MIT | linked | all |
 | pyo3 | 0.29.3 | Rust crate | MIT OR Apache-2.0 | MIT | linked | all |
@@ -89,7 +89,7 @@ Weak copyleft, MPL-2.0: serialport 4.8.1.
 | pyo3-ffi | 0.29.3 | Rust crate | MIT OR Apache-2.0 | MIT | linked | all |
 | pyo3-macros | 0.29.3 | Rust crate | MIT OR Apache-2.0 | MIT | build-time | all |
 | pyo3-macros-backend | 0.29.3 | Rust crate | MIT OR Apache-2.0 | MIT | build-time | all |
-| quick-xml | 0.38.3 | Rust crate | MIT | MIT | linked | macos-x64, macos-arm64 |
+| quick-xml | 0.42.0 | Rust crate | MIT | MIT | linked | macos-x64, macos-arm64 |
 | quote | 1.0.40 | Rust crate | MIT OR Apache-2.0 | MIT | linked | all |
 | regex | 1.12.2 | Rust crate | MIT OR Apache-2.0 | MIT | linked | all |
 | regex-automata | 0.4.13 | Rust crate | MIT OR Apache-2.0 | MIT | linked | all |
@@ -218,14 +218,14 @@ Weak copyleft, MPL-2.0: serialport 4.8.1.
   - Copyright (c) 2014 Alex Crichton
 - Licence text (MIT): [text-84e1bbfe](#text-84e1bbfe), as shipped in the package file LICENSE-MIT
 
-### base64 0.22.1
+### base64 0.23.1
 
 - Kind: Rust crate, linked, platforms: macos-x64, macos-arm64
 - Licence: MIT (declared: MIT OR Apache-2.0)
 - Source: https://github.com/marshallpierce/rust-base64
 - Copyright:
-  - Copyright (c) 2015 Alice Maz
-- Licence text (MIT): [text-6a8da4c7](#text-6a8da4c7), as shipped in the package file LICENSE-MIT
+  - Copyright (c) 2025 Alice Maz, Marshall Pierce
+- Licence text (MIT): [text-2ff8d973](#text-2ff8d973), as shipped in the package file LICENSE-MIT
 
 ### bitflags 1.3.2
 
@@ -373,7 +373,7 @@ Weak copyleft, MPL-2.0: serialport 4.8.1.
   - Copyright (c) 2015 The Rust Project Developers
 - Licence text (MIT): [text-033a9383](#text-033a9383), as shipped in the package file LICENSE-MIT
 
-### hashbrown 0.16.0
+### hashbrown 0.17.2
 
 - Kind: Rust crate, linked, platforms: macos-x64, macos-arm64
 - Licence: MIT (declared: MIT OR Apache-2.0)
@@ -400,7 +400,7 @@ Weak copyleft, MPL-2.0: serialport 4.8.1.
   - Copyright (c) Individual contributors
 - Licence text (MIT): [text-4498464c](#text-4498464c), as shipped in the package file LICENSE-MIT
 
-### indexmap 2.12.0
+### indexmap 2.15.0
 
 - Kind: Rust crate, linked, platforms: macos-x64, macos-arm64
 - Licence: Apache-2.0 (declared: Apache-2.0 OR MIT)
@@ -539,7 +539,7 @@ Weak copyleft, MPL-2.0: serialport 4.8.1.
   - Copyright (c) 2017 Stanislav Tkach
 - Licence text (MIT): [text-7e22e7cd](#text-7e22e7cd), as shipped in the package file LICENSE
 
-### plist 1.8.0
+### plist 1.10.5
 
 - Kind: Rust crate, linked, platforms: macos-x64, macos-arm64
 - Licence: MIT
@@ -617,7 +617,7 @@ Weak copyleft, MPL-2.0: serialport 4.8.1.
   - Copyright (c) 2017-present PyO3 Project and Contributors. https://github.com/PyO3
 - Licence text (MIT): [text-cff53bcf](#text-cff53bcf), as shipped in the package file LICENSE-MIT
 
-### quick-xml 0.38.3
+### quick-xml 0.42.0
 
 - Kind: Rust crate, linked, platforms: macos-x64, macos-arm64
 - Licence: MIT
@@ -988,7 +988,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### text-12bfa73c
 
-Licence: MIT. Used by: quick-xml 0.38.3.
+Licence: MIT. Used by: quick-xml 0.42.0.
 
 ```text
 The MIT License (MIT)
@@ -1104,6 +1104,34 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+### text-2ff8d973
+
+Licence: MIT. Used by: base64 0.23.1.
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2025 Alice Maz, Marshall Pierce
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 ```
 
 ### text-30fefc3a
@@ -1285,7 +1313,7 @@ For more information, please refer to <http://unlicense.org/>
 
 ### text-5b0ae40d
 
-Licence: MIT. Used by: plist 1.8.0.
+Licence: MIT. Used by: plist 1.10.5.
 
 ```text
 Copyright (c) 2015 Edward Barnard
@@ -1307,34 +1335,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-```
-
-### text-6a8da4c7
-
-Licence: MIT. Used by: base64 0.22.1.
-
-```text
-The MIT License (MIT)
-
-Copyright (c) 2015 Alice Maz
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
 ```
 
 ### text-6e972f31
@@ -1639,7 +1639,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ### text-ae9791f0
 
-Licence: MIT. Used by: hashbrown 0.16.0.
+Licence: MIT. Used by: hashbrown 0.17.2.
 
 ```text
 Copyright (c) 2016 Amanieu d'Antras
@@ -1699,7 +1699,7 @@ THE SOFTWARE.
 
 ### text-c274f803
 
-Licence: Apache-2.0. Used by: addr2line 0.25.1, equivalent 1.0.2, indexmap 2.12.0, object 0.37.3, utf8parse 0.2.2, uuid 1.18.1.
+Licence: Apache-2.0. Used by: addr2line 0.25.1, equivalent 1.0.2, indexmap 2.15.0, object 0.37.3, utf8parse 0.2.2, uuid 1.18.1.
 
 ```text
 Apache License
