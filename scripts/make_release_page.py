@@ -202,9 +202,10 @@ def write_lf(path, text):
 #**************************************************************
 # render_page
 #**************************************************************
-def render_page(rows, version, repo, tag=None, notices=False):
+def render_page(rows, version, repo, tag=None, notices=False, sbom=None):
     """The DOWNLOADS.md text. With a tag, file names link to the release assets;
-    with notices, a section names the third-party licence file."""
+    with notices, a section names the third-party licence file; with sbom (the
+    file name of Legattice's SBOM zip), that section names it too."""
 
     def link(name):
         if tag:
@@ -306,7 +307,9 @@ Windows: `Get-FileHash <file>` · macOS: `shasum -a 256 <file>` · Linux: `sha25
 
 psuctl contains open-source libraries. Their licences and copyright notices are in
 {link(NOTICES_FILE)}; the Python wheels carry the same file.
-""" if notices else "")
+""" + (f"""
+The software bill of materials (SBOM, CycloneDX), one file per platform, is in {link(sbom)}.
+""" if sbom else "") if notices else "")
 # render_page END **********************************************
 
 
@@ -324,10 +327,15 @@ def main(argv=None):
     parser.add_argument("--tag", help="release tag; when given, file names become download links")
     parser.add_argument("--notices", type=Path,
                         help=f"third-party licence file to publish as {NOTICES_FILE}")
+    parser.add_argument("--sbom", type=Path,
+                        help="the SBOM zip Legattice's release-files wrote, published under its name (needs --notices)")
     args = parser.parse_args(argv)
 
     if args.notices and not args.notices.is_file():
         print(f"make_release_page: notices file not found: {args.notices}", file=sys.stderr)
+        return 1
+    if args.sbom and not (args.notices and args.sbom.is_file()):
+        print(f"make_release_page: --sbom needs --notices and an existing file: {args.sbom}", file=sys.stderr)
         return 1
 
     try:
@@ -339,8 +347,12 @@ def main(argv=None):
     if args.notices:
         shutil.copyfile(args.notices, args.out_dir / NOTICES_FILE)
         names.append(NOTICES_FILE)
+    if args.sbom:
+        shutil.copyfile(args.sbom, args.out_dir / args.sbom.name)
+        names.append(args.sbom.name)
     write_checksums(args.out_dir, names)
-    page = render_page(rows, args.version, args.repo, args.tag, notices=bool(args.notices))
+    page = render_page(rows, args.version, args.repo, args.tag, notices=bool(args.notices),
+                       sbom=args.sbom.name if args.sbom else None)
     write_lf(args.out_dir / PAGE_FILE, page)
     print(f"make_release_page: {len(names)} files, {CHECKSUM_FILE} and {PAGE_FILE} in {args.out_dir}")
     return 0

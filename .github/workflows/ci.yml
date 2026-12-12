@@ -19,9 +19,11 @@
 # then one package with a download page (DOWNLOADS.md). On a tag push the package
 # is published as a GitHub Release, with that page as the release text.
 #
-# Third-party notices (job "notices"): the committed foss/ files, kept up to date by
-# the workflow "FOSS scan" (it opens a pull request into dev when they change); they
-# go into the wheels and the release. A tag whose Cargo.lock was not scanned fails.
+# Third-party notices (job "notices", Legattice): the committed foss/ files, kept up to
+# date by the workflow "FOSS scan" (it opens a pull request into dev when they change);
+# they go into the wheels and the release, with one SBOM per platform (job package).
+# A tag whose Cargo.lock was not scanned, or that fails the licence gate or the
+# vulnerability audit, fails.
 #
 # Publishing (only for a tag "v<Cargo.toml version>", e.g. v0.7.51), in this order:
 #   TestPyPI   psuctl   - rehearsal first; then pip install from it on 8 runner/Python pairs
@@ -87,40 +89,59 @@ jobs:
       - name: Unit tests of the scripts (smoke test, release page)
         run: python -m unittest discover -s scripts -p "test_*.py" -v
 
-  # Third-party licences of everything compiled into psuctl: the committed foss/
-  # files, brought to dev by the FOSS scan's pull request (foss-scan.yml, job
-  # notices-to-dev). foss/scan.json names the Cargo.lock that was scanned; the
-  # notices count only if it is the Cargo.lock built here (same dependencies). On a
-  # tag a missing or outdated scan stops the run; otherwise only a warning.
+  # Third-party licences of everything compiled into psuctl, all by Legattice (its
+  # docs/notices.md): the committed foss/ files - brought to dev by the FOSS scan's
+  # pull request (foss-scan.yml) - must match this Cargo.lock, and the last scan must
+  # have read this very Cargo.lock (require-scan); then the licence gate and the
+  # vulnerability audit. On a tag every check blocks; otherwise outdated notices are
+  # a warning (wheels and package then carry none) and the audit only reports.
   notices:
-    name: third-party notices (foss/, scanned with this Cargo.lock?)
+    name: third-party notices, licence gate, audit (Legattice)
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     outputs:
-      found: ${{ steps.check.outputs.found }}
+      found: ${{ steps.check.outcome == 'success' }}
+    env:
+      BLOCK: ${{ startsWith(github.ref, 'refs/tags/') && '--block' || '' }}
     steps:
       - uses: actions/checkout@v7
 
-      - name: foss/ scanned with this Cargo.lock?
+      - name: Check out Legattice (its commands)
+        uses: actions/checkout@v7
+        with:
+          repository: blessia-blessini/legattice
+          ref: v1
+          path: legattice
+          persist-credentials: false
+
+      # cargo metadata (run by Legattice) downloads the crates it reads.
+      - name: Notices up to date, and this Cargo.lock scanned? (Legattice)
         id: check
-        run: |
-          lock=$(git rev-parse HEAD:Cargo.lock)      # git hash of the file, not of the commit
-          scanned=$(sed -n 's/.*"cargoLock": *"\([0-9a-f]*\)".*/\1/p' foss/scan.json 2>/dev/null || true)
-          echo "Cargo.lock here: $lock; scanned: ${scanned:-none}"
-          found=false
-          if [ -f foss/THIRD-PARTY-NOTICES.md ] && [ "$scanned" = "$lock" ]; then
-            found=true
-            mkdir -p notices && cp foss/THIRD-PARTY-NOTICES.md notices/
-            echo "Third-party notices: foss/, scanned with this Cargo.lock" >> "$GITHUB_STEP_SUMMARY"
-          fi
-          echo "found=$found" >> "$GITHUB_OUTPUT"
-          if [ "$found" != true ]; then
-            msg="foss/ is missing or was scanned with another Cargo.lock: run the workflow 'FOSS scan' and merge its pull request into dev"
-            if [[ "$GITHUB_REF" == refs/tags/* ]]; then echo "::error::$msg"; exit 1; fi
-            echo "::warning::$msg; wheels and package carry no third-party notices"
-          fi
+        uses: blessia-blessini/legattice@v1
+        timeout-minutes: 20
+        continue-on-error: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        with:
+          check: 'true'
+          require-scan: 'true'
+
+      - name: Notices for the wheels and the package
+        if: steps.check.outcome == 'success'
+        run: mkdir -p notices && cp foss/THIRD-PARTY-NOTICES.md notices/
+
+      # The gate reads foss/notices.json, so only after it was found up to date.
+      - name: Licence gate (Legattice)
+        if: steps.check.outcome == 'success'
+        timeout-minutes: 5
+        run: node legattice/src/scan/cli.mjs gate --product . $BLOCK
+
+      # Also after a failed gate, so one run reports everything.
+      - name: Vulnerability audit (Legattice; RustSec)
+        if: success() || failure()
+        timeout-minutes: 30
+        run: node legattice/src/scan/cli.mjs audit --product . --install-tools $BLOCK
 
       - uses: actions/upload-artifact@v7
-        if: steps.check.outputs.found == 'true'
+        if: steps.check.outcome == 'success'
         with:
           name: third-party-notices
           path: notices/
@@ -365,21 +386,37 @@ jobs:
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
           echo "version $version, publish packages: $publish"
 
-      - uses: actions/download-artifact@v8
+      - name: Check out Legattice (its commands)
         if: needs.notices.outputs.found == 'true'
+        uses: actions/checkout@v7
         with:
-          name: third-party-notices
-          path: notices
+          repository: blessia-blessini/legattice
+          ref: v1
+          path: legattice
+          persist-credentials: false
+
+      # One CycloneDX SBOM per platform of foss/notices-config.json, from the
+      # committed foss/notices.json (job notices checked it), in one zip, and the
+      # notices: Legattice docs/notices.md 6.1.
+      - name: SBOMs and notices for the release (Legattice release-files)
+        if: needs.notices.outputs.found == 'true'
+        timeout-minutes: 5
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: node legattice/src/scan/cli.mjs release-files --product . --out-dir release-files --version "$VERSION"
 
       - name: Collect files and write DOWNLOADS.md
         env:
           VERSION: ${{ steps.version.outputs.version }}
           TAG: ${{ steps.version.outputs.tag }}
-          NOTICES: ${{ needs.notices.outputs.found == 'true' && 'notices/THIRD-PARTY-NOTICES.md' || '' }}
+          FOUND: ${{ needs.notices.outputs.found }}
         run: |
+          notices=()
+          if [ "$FOUND" = true ]; then
+            notices=(--notices release-files/THIRD-PARTY-NOTICES.md --sbom "release-files/psuctl_${VERSION}_sbom.zip")
+          fi
           python3 scripts/make_release_page.py --in in --out release \
-            --version "$VERSION" --repo "$GITHUB_REPOSITORY" ${TAG:+--tag "$TAG"} \
-            ${NOTICES:+--notices "$NOTICES"}
+            --version "$VERSION" --repo "$GITHUB_REPOSITORY" ${TAG:+--tag "$TAG"} "${notices[@]}"
           ls -l release
           cat release/DOWNLOADS.md >> "$GITHUB_STEP_SUMMARY"   # the page, on this run's summary
 

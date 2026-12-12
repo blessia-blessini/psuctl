@@ -196,8 +196,9 @@ The last line says whether hardware was tested: `hardware: RUN on <port>` or
 
 1. **lint** — `cargo fmt --check`, `cargo clippy -D warnings` (whole workspace, and with the Python
    module), unit tests of the scripts.
-   **notices** — takes `foss/THIRD-PARTY-NOTICES.md` if `foss/scan.json` names this `Cargo.lock`
-   (see *Third-party licences* below); on a tag a missing or outdated scan stops the run.
+   **notices** — Legattice checks that `foss/THIRD-PARTY-NOTICES.md` is current and was made from
+   this `Cargo.lock` (see *Third-party licences* below), checks every licence against the policy
+   and runs `cargo audit`; on a tag any of these failing stops the run.
 2. **build + smoke test** — on native GitHub-hosted runners, each with unit tests, release CLI,
    Python wheel (with the third-party notices inside), wheel install and the smoke test
    **without hardware** (on the three x64 runners also on Python 3.8, the oldest supported):
@@ -276,20 +277,21 @@ their notices go with every copy. These come from a scan, never written by hand:
    Only declared or decided licences enter, never what the scan merely detected; a copyleft
    library (serialport: MPL-2.0) gets its full licence text and the link to the source of
    exactly the version shipped.
-4. **Pull request** — when the results differ from `foss/` on `dev`, the scan opens a
-   pull request into `dev` with only these files changed (needs *Settings → Actions → General
-   → Allow GitHub Actions to create and approve pull requests*):
+4. **Pull request** — when the results differ from `foss/` on `dev`, Legattice's
+   `notices-pull-request` opens a pull request into `dev` with only these files changed. If
+   GitHub refuses it (*Allow GitHub Actions to create and approve pull requests* not set), the
+   run's summary gives the `gh` commands to open it by hand:
 
    | File | What |
    | :--- | :--- |
    | `foss/THIRD-PARTY-NOTICES.md` | every library with its licence, copyright and licence text; goes into each wheel and the release |
    | `foss/notices.json` | the same as data |
-   | `foss/sbom.cyclonedx.json` | the bill of materials (CycloneDX) |
-   | `foss/notice-additions.json` | licences the decisions add beyond what packages declare |
-   | `foss/scan.json` | which `Cargo.lock` was scanned |
+   | `foss/notice-additions.json` | licences the decisions add beyond what packages declare, and which `Cargo.lock` was scanned |
 
-5. **Release** — CI uses the notices only if `foss/scan.json` names the `Cargo.lock` being built:
-   after a dependency change, scan again and merge the pull request before tagging.
+5. **Release** — CI uses the notices only if `foss/notice-additions.json` names the `Cargo.lock`
+   being built: after a dependency change, scan again and merge the pull request before tagging.
+   The release gets one SBOM (CycloneDX) per build target, made by Legattice `release-files`
+   (`psuctl_<version>_sbom.zip`); none is committed.
 
 ## Known working power supplies
 If this tool works for you please add your device to this list:
