@@ -2,7 +2,7 @@
 
 //! A quick example of using the library:
 //! ```no_run
-//! use ka3005p::{Ka3005p, Command, Switch};
+//! use ka3005p::{Ka3005p, Command, Switch};  // psuctl in future versions, old name kept for drop-in replacement in versions before 0.8.0
 //!
 //! // There is a helper function to automatically find the power supply
 //! let mut dev = ka3005p::find_serial_port().unwrap();
@@ -18,7 +18,8 @@
 //! dev.execute(Command::Voltage(12.1)).unwrap();
 //! ```
 
-//! You can also use the accompanying command line utility:
+//! You can also use the accompanying command line utility (`psuctl` in future versions, old
+//! command name `ka3005p` kept for drop-in replacement in versions before 0.8.0):
 //! ```text
 //! > ka3005p status
 //! Voltage: 12.00, Current: 0.305, Channel1: CV, Channel2: CV, Lock: Off, Beep: On, Output: On

@@ -288,7 +288,7 @@ python -m pip install psuctl            # from PyPI
 python -m pip install <the .whl file>   # or a wheel from this page
 ```
 ```python
-from ka3005p import PowerSupply
+from ka3005p import PowerSupply  # from psuctl in future versions, old name kept for drop-in replacement in versions before 0.8.0
 
 ps = PowerSupply()          # first supply found; or PowerSupply("COM5")
 ps.voltage = 5.0

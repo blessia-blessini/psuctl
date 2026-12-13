@@ -12,10 +12,13 @@ Published as **`psuctl`** — a drop-in replacement for `ka3005p` 0.7:
 | | Upstream `ka3005p` 0.7 | This fork, `psuctl` |
 | :--- | :--- | :--- |
 | Command line | `ka3005p status` | `psuctl status` — and `ka3005p status` still works |
-| Rust | `ka3005p = "0.7"` | `ka3005p = { package = "psuctl", version = "0.7.51" }` — your `use ka3005p::…` stays |
+| Rust | `ka3005p = "0.7"` | `ka3005p = { package = "psuctl", version = "0.7.52" }` — your `use ka3005p::…` stays |
 | Python | `pip install ka3005p` | `pip install psuctl` — your `import ka3005p` stays |
 
 Install only one of the two Python packages: both provide the module `ka3005p`.
+
+> **Coming in 0.8.0:** the names become `psuctl` everywhere (`use psuctl::…`, `import psuctl`).
+> All 0.7.x versions keep the old name `ka3005p`, so that they stay drop-in replacements.
 
 > **About this fork.** This repository is a fork of
 > [Nicoretti/ka3005p](https://github.com/Nicoretti/ka3005p), branched at its release `0.7.0`
@@ -29,7 +32,7 @@ Install only one of the two Python packages: both provide the module `ka3005p`.
     <img src="https://raw.githubusercontent.com/blessia-blessini/psuctl/dev/KA3005P.png" width="50%" height="50%">
 </p>
 
-## Usage
+## How to use psuctl
 
 Connect the supply by USB (or RS232) and switch it on. Every command finds the supply by itself;
 with several supplies, or an RS232 adapter, name the port with `-d`.
@@ -68,9 +71,10 @@ psuctl list --verbose          # every serial port, also RS232 adapters
 psuctl status                  # measured and set values, mode, output state (example below)
 psuctl voltage 5.0             # voltage setpoint, volts
 psuctl current 0.5             # current limit, amperes
+psuctl save 1                  # store the panel settings in memory 1..5 (load 1: recall);
+                               #   seen on a KA3005P: storing switches the output off
 psuctl power on                # output on (and: power off)
 psuctl ovp on                  # over-voltage protection on/off (ocp: over-current)
-psuctl save 1                  # store the panel settings in memory 1..5 (load 1: recall)
 psuctl -d COM5 status          # a port by hand (Linux: -d /dev/ttyACM0)
 psuctl voltage --help          # help for one command
 ```
@@ -97,7 +101,7 @@ with the message on stderr; 2 means wrong usage.
 **From Python** (`pip install psuctl`; the module is `ka3005p`, as upstream):
 
 ```python
-from ka3005p import PowerSupply
+from ka3005p import PowerSupply  # from psuctl in future versions, old name kept for drop-in replacement in versions before 0.8.0
 
 print(PowerSupply.list_power_supplies())   # e.g. ['COM5']
 ps = PowerSupply()                         # first supply found; or PowerSupply("COM5")
@@ -109,10 +113,10 @@ print(ps.status)
 A `PowerSupply` may be used only from the thread that created it. More:
 [python/README.md](https://github.com/blessia-blessini/psuctl/blob/dev/python/README.md).
 
-**From Rust** (`ka3005p = { package = "psuctl", version = "0.7.51" }`):
+**From Rust** (`ka3005p = { package = "psuctl", version = "0.7.52" }`):
 
 ```rust
-use ka3005p::{find_serial_port, Command, Switch};
+use ka3005p::{find_serial_port, Command, Switch};  // psuctl in future versions, old name kept for drop-in replacement in versions before 0.8.0
 
 fn main() -> anyhow::Result<()> {
     let mut psu = find_serial_port()?;          // or ka3005p::Ka3005p::new("COM5")?
@@ -129,7 +133,7 @@ API documentation: [docs.rs/psuctl](https://docs.rs/psuctl).
 - **Download:** the [latest release](https://github.com/blessia-blessini/psuctl/releases/latest) has the CLI for Windows, macOS and
   Linux (x64 and arm64) and a page that says which file you need.
 - **With Rust:** `cargo install psuctl` installs both commands, `psuctl` and `ka3005p`.
-- **Python:** `pip install psuctl` (Python 3.8 or newer), then `import ka3005p`.
+- **Python:** `pip install psuctl` (Python 3.8 or newer), then `import ka3005p` (`import psuctl` from 0.8.0 on).
 
 Linux: the binaries and wheels need glibc 2.35 or newer (Ubuntu 22.04, Debian 12 or newer)
 and nothing else.
@@ -259,7 +263,7 @@ TestPyPI or PyPI that stopped halfway is completed by the re-run. A running tag 
 cancelled by a newer push.
 
 ```bash
-git tag v0.7.51 && git push origin v0.7.51
+git tag v0.7.52 && git push origin v0.7.52
 ```
 
 A version on crates.io or PyPI can never be replaced: a mistake needs a new version.
@@ -329,6 +333,8 @@ This can be used e.g. to apply an automated voltage ramp.
 ```bash
 > python3 ramp.py -f 10 -t 20 -p 10 | ka3005p interactive
 ```
+`ka3005p`: `psuctl` in future versions, old command name kept for drop-in replacement in
+versions before 0.8.0 (`psuctl interactive` works the same today).
 
 For more details check out the `ramp.py` script in `scripts/ramp.py`.
 

@@ -3,9 +3,9 @@
 members = ["python-module"]
 
 [workspace.package]
-# One version for psuctl and its Python module; 0.7.51: versions 0.7.3 to 0.7.50
+# One version for psuctl and its Python module; from 0.7.51 on: versions 0.7.3 to 0.7.50
 # are left free for upstream.
-version = "0.7.51"
+version = "0.7.52"
 
 [workspace.dependencies]
 # No features here: the published library must not force pyo3's abi3 on users

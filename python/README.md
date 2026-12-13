@@ -1,4 +1,4 @@
-# psuctl - KA3005P Python Library
+# psuctl — Python library for KA3005P-compatible power supplies
 This Python library provides a high-level interface to control Korad, Tenma, RS, Velleman, Stamos, and other compatible power supplies via their serial interface. It is built on top of the Rust library [psuctl](https://crates.io/crates/psuctl).
 
 `psuctl` is a drop-in replacement for the `ka3005p` package: the module is still imported as
@@ -35,10 +35,10 @@ python3 -m venv ~/psuctl-venv                 # Debian/Ubuntu: needs the package
 If `python3 -m venv` printed a warning about `ensurepip`, the venv has no `pip`: install
 `python3-venv` (`sudo apt install python3-venv`), delete the venv folder and create it again.
 
-## Usage
+## How to use psuctl
 
 ```python
-from ka3005p import PowerSupply
+from ka3005p import PowerSupply  # from psuctl in future versions, old name kept for drop-in replacement in versions before 0.8.0
 
 # List connected power supplies
 devices = PowerSupply.list_power_supplies()
@@ -116,7 +116,9 @@ On Windows (MSVC Rust toolchain) you also need the Visual Studio Build Tools wit
    maturin develop --release
    ```
 
-4. Check that it imports (with the power supply plugged in, the list is not empty):
+4. Check that it imports (with the power supply plugged in, the list is not empty; the module
+   is `psuctl` in future versions, the old name `ka3005p` is kept for drop-in replacement in
+   versions before 0.8.0):
    ```bash
    python -c "from ka3005p import PowerSupply; print(PowerSupply.list_power_supplies())"
    ```
