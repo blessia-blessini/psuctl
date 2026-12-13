@@ -7,16 +7,20 @@
   "additionsSource": {
     "product": {
       "repository": "blessia-blessini/psuctl",
-      "ref": "2560e5238895967ba880e034e2b582ba63ac71aa"
+      "ref": "69798127e07d482ec55ecdc2b331b63e9a49bdd6"
     },
-    "date": "2026-12-12",
-    "legattice": "7e024db08ee281630d82d9b46ded7f43c887af57",
+    "date": "2026-12-13",
+    "legattice": "792447f63a53e1850f48e9b2293090e31ee2ee90",
     "ledger": "2612993eb3055cb0bc829355da20289181f2fb6f",
-    "run": "https://github.com/blessia-blessini/psuctl/actions/runs/49013919014",
+    "run": "https://github.com/blessia-blessini/psuctl/actions/runs/49106163247",
     "locks": [
       {
         "file": "Cargo.lock",
-        "sha256": "ed5dc9e10afee389be496415c52918b5977f03453e430d24a59704781857e5fc"
+        "sha256": "19437e3639e17bed6b53355c41554871bcac345140a515bc005eea2556e70489"
+      },
+      {
+        "file": "packaging/msix/psuctl-start/Cargo.lock",
+        "sha256": "8e06f67da6c5961ba0ba5f68c759db226455f6e3873feaf43b03d1b7648dabac"
       }
     ]
   },
