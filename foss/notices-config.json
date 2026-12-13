@@ -1,5 +1,5 @@
 {
-  "$comment": "Settings of psuctl's third-party notices, made by Legattice (action notices in foss-scan.yml, job notices-to-dev; Legattice docs/notices.md): foss/THIRD-PARTY-NOTICES.md and foss/notices.json. Targets: the 6 builds of ci.yml (build-test matrix). msix: the Microsoft Store package, made by Legattice's msix command in ci.yml (Windows builds; target/release/psuctl.exe is where the build is copied).",
+  "$comment": "Settings of psuctl's third-party notices, made by Legattice (action notices in foss-scan.yml, job notices-to-dev; Legattice docs/notices.md): foss/THIRD-PARTY-NOTICES.md and foss/notices.json. Targets: the 6 builds of ci.yml (build-test matrix). msix: the Microsoft Store package, made by Legattice's msix command in ci.yml (Windows builds; target/release/psuctl.exe and psuctl-start.exe, the Start menu entry from packaging/msix/psuctl-start/, are where the builds are copied).",
   "format": 1,
   "product": {
     "name": "psuctl",
@@ -25,6 +25,7 @@
     "manifest": "packaging/msix/Package.appxmanifest",
     "files": [
       { "from": "target/release/psuctl.exe", "to": "psuctl.exe" },
+      { "from": "target/release/psuctl-start.exe", "to": "psuctl-start.exe" },
       { "from": "LICENSE", "to": "LICENSE" },
       { "from": "LICENSE-APACHE", "to": "LICENSE-APACHE" },
       { "from": "packaging/msix/Assets", "to": "Assets" }

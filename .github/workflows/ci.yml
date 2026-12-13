@@ -42,10 +42,15 @@ name: CI
 
 on:
   push:
-    branches: [master, main]
+    branches: [master, main, dev]
     tags: ["*"]             # any tag makes a GitHub Release; only v<version> publishes packages
   pull_request:
   workflow_dispatch:        # manual run from the Actions tab, on any branch
+    inputs:
+      check_crates_io_trust:
+        description: "Only check that crates.io trusted publishing works (publishes nothing)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -87,6 +92,14 @@ jobs:
 
       - name: cargo clippy (with Python module)
         run: cargo clippy --locked --all-targets --features python_module -- -D warnings
+
+      # The Start menu entry of the Store package: its own small workspace
+      - name: psuctl-start (fmt, clippy, unit tests)
+        run: |
+          m=packaging/msix/psuctl-start/Cargo.toml
+          cargo fmt --manifest-path "$m" --check
+          cargo clippy --locked --manifest-path "$m" --all-targets -- -D warnings
+          cargo test --locked --manifest-path "$m"
 
       - name: Unit tests of the scripts (smoke test, release page)
         run: python -m unittest discover -s scripts -p "test_*.py" -v
@@ -265,6 +278,10 @@ jobs:
           # where the settings "msix" take the program from (a plain local build puts it there too)
           mkdir -p target/release
           cp "target/$TARGET/release/psuctl.exe" target/release/psuctl.exe
+          # the Start menu entry (packaging/msix/psuctl-start/, its own workspace)
+          cargo build --locked --release --manifest-path packaging/msix/psuctl-start/Cargo.toml \
+            --target "$TARGET" --target-dir target
+          cp "target/$TARGET/release/psuctl-start.exe" target/release/psuctl-start.exe
           node legattice/src/scan/cli.mjs msix --product . --arch "$MSIX_ARCH" --version "$version" --out "dist/psuctl-$MSIX_ARCH.msix"
 
       - name: Stage artifacts
@@ -592,18 +609,48 @@ jobs:
     needs: [package, testpypi-install]
     runs-on: ubuntu-22.04
     environment: crates-io  # repo Settings -> Environments: required reviewer = approval click
+    permissions:
+      contents: read
+      id-token: write       # crates.io Trusted Publishing: no stored token
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions-rust-lang/setup-rust-toolchain@v2
 
-      # The first version needs an API token: a secret of the environment crates-io
-      # (not of the repository), so only this approved job can read it. Afterwards:
-      # switch to crates.io Trusted Publishing and delete the token.
+      # Trusted Publishing: crates.io trusts this repository, workflow ci.yml and
+      # environment crates-io (set on crates.io, crate settings) and hands out a token
+      # valid for 30 minutes, revoked when the job ends.
+      - name: crates.io token (Trusted Publishing)
+        id: crates-io-auth
+        uses: rust-lang/crates-io-auth-action@v1
+
       - name: cargo publish
         env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates-io-auth.outputs.token }}
         run: cargo publish --locked
+
+  # Manual check of the trust above, without publishing: Actions -> CI -> Run workflow
+  # with "check_crates_io_trust" ticked (needs the approval of environment crates-io).
+  # Getting a token proves that crates.io accepts this repository, workflow and
+  # environment; the token is revoked when the job ends.
+  crates-io-trust-check:
+    name: check crates.io trusted publishing (publishes nothing)
+    if: github.event_name == 'workflow_dispatch' && inputs.check_crates_io_trust
+    runs-on: ubuntu-24.04
+    environment: crates-io
+    permissions:
+      id-token: write
+    steps:
+      - name: crates.io token (Trusted Publishing)
+        id: crates-io-auth
+        uses: rust-lang/crates-io-auth-action@v1
+
+      - name: Report
+        env:
+          TOKEN: ${{ steps.crates-io-auth.outputs.token }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "::error::no token from crates.io"; exit 1; fi
+          echo "crates.io trusted publishing works for this repository, ci.yml and environment crates-io."
 
   crate-verify:
     name: drop-in test against psuctl from crates.io

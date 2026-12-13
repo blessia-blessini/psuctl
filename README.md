@@ -172,6 +172,8 @@ The code is `src/py_module.rs`, behind the Cargo feature `python_module` (as ups
 builds the wheel from the small crate `python-module/`, which only switches that feature on; it
 is not published, but being part of the Cargo workspace it lets tools that ignore optional
 features (the FOSS scan) see pyo3 and everything else compiled into the wheel.
+Rust projects that switch `python_module` on themselves get pyo3 **0.29** (upstream 0.7.0 used
+0.27; raised for security fixes), so their own pyo3 must be 0.29 as well.
 
 ## Smoke tests
 `scripts/smoke_test.py` (Python 3.8+, standard library only) runs elementary checks
@@ -201,7 +203,7 @@ The last line says whether hardware was tested: `hardware: RUN on <port>` or
 `hardware: NOT RUN`. Exit code 0 = all passed, 1 = a check failed, 2 = usage or precondition.
 
 ## Continuous integration
-`.github/workflows/ci.yml` runs on pushes to `master`/`main`, on pull requests and on demand
+`.github/workflows/ci.yml` runs on pushes to `master`/`main`/`dev`, on pull requests and on demand
 (Actions tab, *Run workflow*):
 
 1. **lint** — `cargo fmt --check`, `cargo clippy -D warnings` (whole workspace, and with the Python
@@ -227,7 +229,8 @@ The last line says whether hardware was tested: `hardware: RUN on <port>` or
    unpacked and checked); this job combines both into `psuctl_<version>.msixbundle`, artifact
    `psuctl-msixbundle` (kept 30 days). It is uploaded to Partner Center by hand; unsigned, it is
    not on the GitHub release (the Store signs it). After a Store install, `psuctl` is a command in
-   every terminal.
+   every terminal; the Start menu entry runs `psuctl-start.exe` (`packaging/msix/psuctl-start/`,
+   only in the package), which opens a Command Prompt with psuctl ready and keeps it open.
 4. **package** — `scripts/make_release_page.py` gives the files user-facing names
    (`psuctl-<version>-windows-x64.exe`, `…-macos-universal`, …), writes `SHA256SUMS.txt`
    and **`DOWNLOADS.md`**: one page with a "which file do I need" table and install / usage
@@ -265,10 +268,12 @@ A version on crates.io or PyPI can never be replaced: a mistake needs a new vers
 - GitHub, *Settings → Environments*: create `crates-io` and `pypi` with yourself as
   *required reviewer*, and `testpypi` without — **before the first tag**: GitHub creates a missing
   environment by itself, without any approval rule, when a job names it.
-- crates.io: the first version needs an API token as a secret `CARGO_REGISTRY_TOKEN` **of the
-  environment `crates-io`** (not of the repository, so only the approved job can read it; scope
-  *publish-new*, crate `psuctl`). Afterwards set up *Trusted Publishing* for this repository,
-  workflow `ci.yml`, environment `crates-io`, and delete the token.
+- crates.io: *Trusted Publishing* (crate settings on crates.io → *Trusted Publishing*):
+  owner `blessia-blessini`, repository `psuctl`, workflow `ci.yml`, environment `crates-io`.
+  No token is stored anywhere (0.7.51, the first version, still needed one; it is deleted).
+  To check it without publishing: *Run workflow* with *check_crates_io_trust* ticked, or
+  `gh workflow run ci.yml --repo blessia-blessini/psuctl --ref dev -f check_crates_io_trust=true`,
+  then approve the environment `crates-io`; the job *check crates.io trusted publishing* must pass.
 - pypi.org and test.pypi.org: add a *pending trusted publisher* for project `psuctl`,
   this repository, workflow `ci.yml`, environment `pypi` (resp. `testpypi`).
 

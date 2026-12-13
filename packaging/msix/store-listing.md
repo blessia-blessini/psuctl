@@ -34,8 +34,8 @@ The package itself is made by CI (job `msix-bundle`, artifact `psuctl-msixbundle
 > psuctl is a command-line program for laboratory bench power supplies of the KA3005P family — such as
 > Korad KA3005P and KD3005P, Tenma 72-2540 and RS PRO RS6005P — connected by their USB serial port.
 >
-> After installing, open a terminal (Windows Terminal, PowerShell or Command Prompt) and type psuctl.
-> psuctl is a terminal command: it has no window and no Start menu tile.
+> After installing, open a terminal (Windows Terminal, PowerShell or Command Prompt) and type psuctl —
+> or start psuctl from the Start menu: it opens a Command Prompt with psuctl ready to use.
 >
 > Examples:
 >   psuctl list            find the connected supplies
@@ -107,9 +107,10 @@ package's logos (`Assets/`); use the same lightning-bolt design until a final on
 
 **Notes for certification:**
 
-> psuctl is a command-line program with no window and no Start menu tile (AppListEntry="none"); it is
-> launched from a terminal through its execution alias. To test: install, open Windows Terminal or
-> PowerShell, and run
+> psuctl is a command-line program without a window of its own. Its Start menu entry opens a Command
+> Prompt that shows how to use psuctl, runs "psuctl --version" and stays open for typing commands; the
+> user closes it (type exit, or close the window). In every terminal psuctl is available through its alias.
+> To test: start psuctl from the Start menu (or open Windows Terminal or PowerShell), and run
 >   psuctl --help        prints the commands, exit code 0
 >   psuctl --version     prints "psuctl 0.7.51"
 >   psuctl list          without a power supply attached prints [] (no supply found), exit code 0

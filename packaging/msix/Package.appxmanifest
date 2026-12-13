@@ -7,9 +7,12 @@
   Identity Name and Publisher are ASSIGNED BY THE STORE and must match
   Partner Center exactly (Apps and games > psuctl > Product management >
   Product identity), or the upload is rejected.
-  psuctl is a command-line program: no Start menu tile (AppListEntry="none");
-  the execution alias makes "psuctl" a command in every terminal, run in the
-  terminal's console (Subsystem="console").
+  psuctl is a command-line program. The execution alias makes "psuctl" a
+  command in every terminal, run in the terminal's console (Subsystem="console").
+  The Start menu entry runs psuctl-start.exe (packaging/msix/psuctl-start/): it
+  opens a Command Prompt with psuctl ready and keeps it open. No Start entry
+  (AppListEntry="none") would make a "headless app", which the Store accepts only
+  with a waiver from Microsoft (HeadlessAppBypass).
 -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
@@ -42,7 +45,7 @@
          SupportsMultipleInstances: required by the console alias (each
          terminal runs its own psuctl). -->
     <Application Id="psuctl"
-                 Executable="psuctl.exe"
+                 Executable="psuctl-start.exe"
                  EntryPoint="Windows.FullTrustApplication"
                  desktop4:SupportsMultipleInstances="true">
       <uap:VisualElements
@@ -50,8 +53,7 @@
         Description="Command-line control of KA3005P-compatible bench power supplies."
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
-        Square44x44Logo="Assets\Square44x44Logo.png"
-        AppListEntry="none" />
+        Square44x44Logo="Assets\Square44x44Logo.png" />
       <Extensions>
         <uap5:Extension Category="windows.appExecutionAlias"
                         Executable="psuctl.exe"

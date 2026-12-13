@@ -1,0 +1,17 @@
+# psuctl-start: the Start menu entry of psuctl's Microsoft Store package
+# (packaging/msix/Package.appxmanifest). It opens a Command Prompt in which psuctl is
+# ready to use, and keeps it open: psuctl itself is a terminal command and would
+# close its window at once. Only in the Store package; not published, not part of
+# psuctl's workspace (own [workspace], own Cargo.lock: no dependencies besides std,
+# so psuctl's Cargo.lock and its third-party notices stay as they are).
+# Built by ci.yml (Windows builds, step "Microsoft Store package").
+[package]
+name = "psuctl-start"
+version = "0.0.0"   # shows psuctl's version instead (it runs psuctl --version)
+edition = "2021"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[workspace]
+
+[dependencies]
