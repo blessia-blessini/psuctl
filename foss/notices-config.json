@@ -17,6 +17,19 @@
     ]
   },
   "additions": "foss/notice-additions.json",
+  "$regenerate": "Shown by Legattice when notices --check finds foss/ out of date (LGT-REQ-30). Run in the psuctl folder; PowerShell 7, bash and zsh. Legattice at v1, as in CI. dev takes pull requests only, so the last steps open one (delete an old foss-notices-by-hand branch first). If a lock file (Cargo.lock or packaging/msix/psuctl-start/Cargo.lock) changed since the last FOSS scan, run the scan instead (gh workflow run foss-scan.yml --ref dev) and merge its pull request.",
+  "regenerate": [
+    "git clone https://github.com/blessia-blessini/legattice ../legattice",
+    "git -C ../legattice fetch --tags --force &&",
+    "git -C ../legattice checkout v1 &&",
+    "cargo fetch --locked &&",
+    "node ../legattice/src/scan/cli.mjs notices --product . &&",
+    "git switch -c foss-notices-by-hand &&",
+    "git add foss/THIRD-PARTY-NOTICES.md foss/notices.json &&",
+    "git commit -m \"CHORE: Third-party notices updated\" &&",
+    "git push -u origin foss-notices-by-hand &&",
+    "gh pr create --base dev --fill"
+  ],
   "output": {
     "notices": "foss/THIRD-PARTY-NOTICES.md",
     "data": "foss/notices.json"

@@ -12,7 +12,7 @@ Published as **`psuctl`** — a drop-in replacement for `ka3005p` 0.7:
 | | Upstream `ka3005p` 0.7 | This fork, `psuctl` |
 | :--- | :--- | :--- |
 | Command line | `ka3005p status` | `psuctl status` — and `ka3005p status` still works |
-| Rust | `ka3005p = "0.7"` | `ka3005p = { package = "psuctl", version = "0.7.52" }` — your `use ka3005p::…` stays |
+| Rust | `ka3005p = "0.7"` | `ka3005p = { package = "psuctl", version = "0.7.53" }` — your `use ka3005p::…` stays |
 | Python | `pip install ka3005p` | `pip install psuctl` — your `import ka3005p` stays |
 
 Install only one of the two Python packages: both provide the module `ka3005p`.
@@ -113,7 +113,7 @@ print(ps.status)
 A `PowerSupply` may be used only from the thread that created it. More:
 [python/README.md](https://github.com/blessia-blessini/psuctl/blob/dev/python/README.md).
 
-**From Rust** (`ka3005p = { package = "psuctl", version = "0.7.52" }`):
+**From Rust** (`ka3005p = { package = "psuctl", version = "0.7.53" }`):
 
 ```rust
 use ka3005p::{find_serial_port, Command, Switch};  // psuctl in future versions, old name kept for drop-in replacement in versions before 0.8.0
@@ -263,7 +263,7 @@ TestPyPI or PyPI that stopped halfway is completed by the re-run. A running tag 
 cancelled by a newer push.
 
 ```bash
-git tag v0.7.52 && git push origin v0.7.52
+git tag v0.7.53 && git push origin v0.7.53
 ```
 
 A version on crates.io or PyPI can never be replaced: a mistake needs a new version.

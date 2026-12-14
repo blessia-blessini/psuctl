@@ -73,6 +73,7 @@ jobs:
   lint:
     name: lint (fmt, clippy, script tests)
     runs-on: ubuntu-24.04
+    timeout-minutes: 20    # a hung runner fails in minutes, not after 6 hours
     steps:
       - uses: actions/checkout@v7
 
@@ -167,6 +168,7 @@ jobs:
     name: build + smoke test (${{ matrix.name }})
     needs: [lint, notices]
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30    # a hung runner fails in minutes, not after 6 hours
     strategy:
       fail-fast: false
       matrix:
@@ -190,9 +192,23 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
+      # Rust: on macOS by rustup directly. actions-rust-lang/setup-rust-toolchain runs
+      # "brew install bash" on every macOS runner, and on macos-15-intel Homebrew builds
+      # bash, readline and libunistring from source (about 10 minutes; a broken download
+      # hung the job for 20+ minutes or failed it). rustup is on the macOS images; the
+      # other runners keep the action (rustup on the Arm partner images is not certain).
       - uses: actions-rust-lang/setup-rust-toolchain@v2
+        if: runner.os != 'macOS'
+        timeout-minutes: 10
         with:
           target: ${{ matrix.target }}
+
+      - name: Rust toolchain (macOS, rustup)
+        if: runner.os == 'macOS'
+        timeout-minutes: 10
+        run: |
+          rustup toolchain install stable --profile minimal --target ${{ matrix.target }} --no-self-update
+          rustup default stable
 
       - name: Show toolchain
         run: |
@@ -349,6 +365,7 @@ jobs:
     # test runs the x64 slice; the arm64 slice is the very binary smoke-tested in the
     # macos-arm64 leg, and lipo verifies both slices are present.
     runs-on: macos-15-intel
+    timeout-minutes: 15    # a hung runner fails in minutes, not after 6 hours
     env:
       UNIVERSAL: psuctl-universal-apple-darwin   # file name expected by make_release_page.py
     steps:
@@ -386,6 +403,7 @@ jobs:
     name: Python source package (sdist), built and installed
     needs: lint
     runs-on: ubuntu-22.04
+    timeout-minutes: 20    # a hung runner fails in minutes, not after 6 hours
     steps:
       - uses: actions/checkout@v7
 
@@ -416,6 +434,7 @@ jobs:
     name: crate package + drop-in test (code for upstream ka3005p 0.7.0)
     needs: lint
     runs-on: ubuntu-22.04
+    timeout-minutes: 20    # a hung runner fails in minutes, not after 6 hours
     steps:
       - uses: actions/checkout@v7
 
@@ -449,6 +468,7 @@ jobs:
     # which must not appear while a test of what gets published is still red
     needs: [notices, build-test, macos-universal, sdist, crate-dropin]
     runs-on: ubuntu-24.04
+    timeout-minutes: 15    # a hung runner fails in minutes, not after 6 hours
     permissions:
       contents: write       # only the release step needs it, on tag pushes
     outputs:
@@ -544,6 +564,7 @@ jobs:
     needs: [package, sdist]
     if: needs.package.outputs.publish == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15    # a hung runner fails in minutes, not after 6 hours
     environment: testpypi   # Trusted Publishing: no token; see README "Releasing"
     permissions:
       id-token: write
@@ -573,6 +594,7 @@ jobs:
     name: pip install from TestPyPI (${{ matrix.runner }}, Python ${{ matrix.python }})
     needs: [package, testpypi-publish]
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15    # a hung runner fails in minutes, not after 6 hours
     strategy:
       fail-fast: false
       matrix:   # oldest and newest Python; same list in pypi-install
@@ -608,6 +630,7 @@ jobs:
     name: publish crate psuctl to crates.io
     needs: [package, testpypi-install]
     runs-on: ubuntu-22.04
+    timeout-minutes: 20    # a hung runner fails in minutes, not after 6 hours
     environment: crates-io  # repo Settings -> Environments: required reviewer = approval click
     permissions:
       contents: read
@@ -637,6 +660,7 @@ jobs:
     name: check crates.io trusted publishing (publishes nothing)
     if: github.event_name == 'workflow_dispatch' && inputs.check_crates_io_trust
     runs-on: ubuntu-24.04
+    timeout-minutes: 10    # a hung runner fails in minutes, not after 6 hours
     environment: crates-io
     permissions:
       id-token: write
@@ -656,6 +680,7 @@ jobs:
     name: drop-in test against psuctl from crates.io
     needs: [package, crate-publish]
     runs-on: ubuntu-22.04
+    timeout-minutes: 20    # a hung runner fails in minutes, not after 6 hours
     steps:
       - uses: actions/checkout@v7
 
@@ -678,6 +703,7 @@ jobs:
     name: publish psuctl to PyPI
     needs: [package, sdist, crate-verify]
     runs-on: ubuntu-24.04
+    timeout-minutes: 15    # a hung runner fails in minutes, not after 6 hours
     environment: pypi       # required reviewer = approval click; Trusted Publishing
     permissions:
       id-token: write
@@ -706,6 +732,7 @@ jobs:
     name: pip install from PyPI (${{ matrix.runner }}, Python ${{ matrix.python }})
     needs: [package, pypi-publish]
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15    # a hung runner fails in minutes, not after 6 hours
     strategy:
       fail-fast: false
       matrix:   # same list as testpypi-install
