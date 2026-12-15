@@ -7,6 +7,14 @@
 # psuctl (formerly KA3005P)
 Command line tool to control power supplies created by Korad, Tenma, RS, Velleman, Stamos, (and other clones) via their serial interface.
 
+> **About this fork.** This repository is a fork of
+> [Nicoretti/ka3005p](https://github.com/Nicoretti/ka3005p), branched at its release `0.7.0`
+> (commit `ae48c1f`); the full upstream history is kept. It adds CI for Windows, macOS and Linux,
+> release downloads, smoke tests and fixes — see the commit history after `0.7.0`.
+> It is maintained independently and is not affiliated with or endorsed by the upstream maintainer,
+> nor by Korad, Tenma, RS, Velleman or Stamos. Brand and model names are trademarks of their owners
+> and are used here only to name the power supplies this tool works with.
+
 Published as **`psuctl`** — a drop-in replacement for `ka3005p` 0.7:
 
 | | Upstream `ka3005p` 0.7 | This fork, `psuctl` |
@@ -19,14 +27,6 @@ Install only one of the two Python packages: both provide the module `ka3005p`.
 
 > **Coming in 0.8.0:** the names become `psuctl` everywhere (`use psuctl::…`, `import psuctl`).
 > All 0.7.x versions keep the old name `ka3005p`, so that they stay drop-in replacements.
-
-> **About this fork.** This repository is a fork of
-> [Nicoretti/ka3005p](https://github.com/Nicoretti/ka3005p), branched at its release `0.7.0`
-> (commit `ae48c1f`); the full upstream history is kept. It adds CI for Windows, macOS and Linux,
-> release downloads, smoke tests and fixes — see the commit history after `0.7.0`.
-> It is maintained independently and is not affiliated with or endorsed by the upstream maintainer,
-> nor by Korad, Tenma, RS, Velleman or Stamos. Brand and model names are trademarks of their owners
-> and are used here only to name the power supplies this tool works with.
 
 <p align="center">
     <img src="https://raw.githubusercontent.com/blessia-blessini/psuctl/dev/KA3005P.png" width="50%" height="50%">
@@ -130,6 +130,22 @@ fn main() -> anyhow::Result<()> {
 API documentation: [docs.rs/psuctl](https://docs.rs/psuctl).
 
 ## Installation
+
+**Windows:** get the CLI from the [Microsoft Store](https://apps.microsoft.com/detail/9N231281312K) —
+that is all you need to use `psuctl` from the command line (CLI on Windows). For **macOS** and **Linux**, and to use
+psuctl from **Rust** or **Python**, see below.
+
+<p align="left">
+  <a href="https://get.microsoft.com/installer/download/9n231281312k?referrer=appbadge">
+    <img src="https://get.microsoft.com/images/en-us%20light.svg" alt="Get it from Microsoft" width="200"/>
+  </a>
+</p>
+
+### Other ways to install
+
+- **Before you start:** the download needs nothing else. For `cargo install` install
+  [Rust](https://rustup.rs) first; for `pip install` install [Python](https://www.python.org/downloads/)
+  (it comes with pip).
 - **Download:** the [latest release](https://github.com/blessia-blessini/psuctl/releases/latest) has the CLI for Windows, macOS and
   Linux (x64 and arm64) and a page that says which file you need.
 - **With Rust:** `cargo install psuctl` installs both commands, `psuctl` and `ka3005p`.
