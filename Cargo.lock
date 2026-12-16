@@ -445,7 +445,7 @@ dependencies = [
 
 [[package]]
 name = "psuctl"
-version = "0.7.53"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -458,7 +458,7 @@ dependencies = [
 
 [[package]]
 name = "psuctl-python"
-version = "0.7.53"
+version = "0.8.0"
 dependencies = [
  "psuctl",
  "pyo3",

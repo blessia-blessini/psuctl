@@ -1,4 +1,4 @@
-from ka3005p import PowerSupply  # from psuctl in future versions, old name kept for drop-in replacement in versions before 0.8.0
+from psuctl import PowerSupply
 
 def main():
     power_supply = PowerSupply()

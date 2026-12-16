@@ -6,11 +6,11 @@ target/
 RND_320-KA3000-COMMANDS.pdf
 RND_320-KA3000-User-Manual.pdf
 
-# Python build artefacts (maturin develop puts the extension into python/ka3005p/)
+# Python build artefacts (maturin develop puts the extension into python/psuctl/)
 __pycache__/
 *.pyd
 *.so
 *.pdb
-python/ka3005p/__pycache__/
+python/psuctl/__pycache__/
 dist/
-python/ka3005p/typeshed.pyi
+python/psuctl/typeshed.pyi

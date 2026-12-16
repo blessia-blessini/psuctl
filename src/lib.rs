@@ -2,12 +2,12 @@
 
 //! A quick example of using the library:
 //! ```no_run
-//! use ka3005p::{Ka3005p, Command, Switch};  // psuctl in future versions, old name kept for drop-in replacement in versions before 0.8.0
+//! use psuctl::{PowerSupply, Command, Switch};
 //!
 //! // There is a helper function to automatically find the power supply
-//! let mut dev = ka3005p::find_serial_port().unwrap();
-//! // or if you wish to target a particular serial power
-//! let mut dev = Ka3005p::new("dev/ttyS0").unwrap();
+//! let mut dev = psuctl::find_serial_port().unwrap();
+//! // or if you wish to target a particular serial port
+//! let mut dev = PowerSupply::new("/dev/ttyACM0").unwrap();
 //!
 //! println!("{}", dev.status().unwrap());
 //! // "Voltage: 12.00, Current: 0.305, Channel1: CV, Channel2: CV, Lock: Off, Beep: On, Output: On"
@@ -18,14 +18,13 @@
 //! dev.execute(Command::Voltage(12.1)).unwrap();
 //! ```
 
-//! You can also use the accompanying command line utility (`psuctl` in future versions, old
-//! command name `ka3005p` kept for drop-in replacement in versions before 0.8.0):
+//! You can also use the accompanying command line utility `psuctl`:
 //! ```text
-//! > ka3005p status
+//! > psuctl status
 //! Voltage: 12.00, Current: 0.305, Channel1: CV, Channel2: CV, Lock: Off, Beep: On, Output: On
-//! > ka3005p power off
+//! > psuctl power off
 //! Voltage: 12.00, Current: 0.305, Channel1: CV, Channel2: CV, Lock: Off, Beep: On, Output: Off
-//! > ka3005p voltage 12.1
+//! > psuctl voltage 12.1
 //! ```
 
 #![deny(warnings)]
@@ -238,12 +237,12 @@ pub fn list_serial_ports() -> Vec<serialport::SerialPortInfo> {
 }
 
 /// Helper function that automatically finds and connects to a power supply.
-pub fn find_serial_port() -> anyhow::Result<Ka3005p> {
+pub fn find_serial_port() -> anyhow::Result<PowerSupply> {
     let serial_devices = list_serial_ports();
 
     match serial_devices.len() {
         0 => Err(anyhow::anyhow!("No Power Supply Found!")),
-        _ => Ka3005p::new(&serial_devices[0].port_name),
+        _ => PowerSupply::new(&serial_devices[0].port_name),
     }
 }
 
@@ -275,11 +274,15 @@ impl std::convert::From<Command> for String {
 }
 
 /// The power supply. The main object of the library.
-pub struct Ka3005p {
+pub struct PowerSupply {
     serial: Box<dyn serialport::SerialPort>,
 }
 
-impl Ka3005p {
+/// The name of [`PowerSupply`] up to 0.7 (crate `ka3005p` and psuctl 0.7.x).
+#[deprecated(since = "0.8.0", note = "renamed to `PowerSupply`")]
+pub type Ka3005p = PowerSupply;
+
+impl PowerSupply {
     /// Create a power supply object from a serial port address.
     pub fn new(port_name: &str) -> anyhow::Result<Self> {
         let serial = serialport::new(port_name, 9600)
@@ -288,13 +291,13 @@ impl Ka3005p {
             .stop_bits(serialport::StopBits::One)
             .open()?;
 
-        Ok(Ka3005p { serial })
+        Ok(PowerSupply { serial })
     }
 
     /// A convenience function to use if your power supply happens to be picky with the settings.
     /// Note the library defaults have fairly large margins so this should be unnecessary.
     pub fn new_from_serial(serial: Box<dyn serialport::SerialPort>) -> anyhow::Result<Self> {
-        Ok(Ka3005p { serial })
+        Ok(PowerSupply { serial })
     }
 
     /// Execute a command on the power supply.
@@ -586,13 +589,28 @@ mod tests {
     }
     // FakePort END ************************************************
 
-    fn fake_supply(max_write: usize) -> (Ka3005p, std::sync::Arc<std::sync::Mutex<Vec<u8>>>) {
+    fn fake_supply(max_write: usize) -> (PowerSupply, std::sync::Arc<std::sync::Mutex<Vec<u8>>>) {
         let written = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let port = FakePort {
             max_write,
             written: written.clone(),
         };
-        (Ka3005p::new_from_serial(Box::new(port)).unwrap(), written)
+        (
+            PowerSupply::new_from_serial(Box::new(port)).unwrap(),
+            written,
+        )
+    }
+
+    #[test]
+    #[allow(deprecated)]
+    fn test_old_name_ka3005p_still_works() {
+        // Code written for 0.7 (`Ka3005p`) compiles, with a deprecation warning.
+        let port = FakePort {
+            max_write: usize::MAX,
+            written: std::sync::Arc::new(std::sync::Mutex::new(Vec::new())),
+        };
+        let supply: Ka3005p = Ka3005p::new_from_serial(Box::new(port)).unwrap();
+        let _same_type: PowerSupply = supply;
     }
 
     #[test]

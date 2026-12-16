@@ -3,7 +3,8 @@ requires = ["maturin>=1.5,<2.0"]
 build-backend = "maturin"
 
 [project]
-# Distribution name; the import name stays ka3005p (`import ka3005p`), as upstream.
+# Distribution name and, from 0.8.0 on, import name (`import psuctl`); 0.7.x
+# kept upstream's import name ka3005p.
 name = "psuctl"
 requires-python = ">=3.8"
 description = "Python interface to control Korad, Tenma, RS, Velleman, Stamos, and other compatible power supplies via their serial interface."
@@ -37,12 +38,12 @@ dev = ["pytest", "maturin_import_hook"]
 
 [tool.maturin]
 # The wheel is built from python-module/ (it switches on psuctl's feature
-# python_module); module name as upstream: ka3005p.ka3005p
+# python_module); the native module psuctl.psuctl inside the package psuctl
 manifest-path = "python-module/Cargo.toml"
-module-name = "ka3005p.ka3005p"
+module-name = "psuctl.psuctl"
 python-source = "python"
 # maturin builds the Python module as a cdylib itself (cargo rustc --crate-type cdylib),
 # so Cargo.toml needs no "cdylib": that one made the lib and the bin both write
-# ka3005p.pdb on Windows (cargo "output filename collision" warning).
+# a .pdb of the same name on Windows (cargo "output filename collision" warning).
 bindings = "pyo3"
 

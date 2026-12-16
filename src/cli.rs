@@ -3,32 +3,32 @@ use std::clone::Clone;
 
 #[derive(Copy, Clone, PartialEq, Subcommand)]
 pub enum Command {
-    /// Turns on or off the ouput of the power supply
+    /// Turns on or off the output of the power supply
     Power {
         /// on/off
         #[clap(help = "on/off")]
         switch: crate::Switch,
     },
-    /// Return status inforation about the power spply
+    /// Return status information about the power supply
     Status,
-    /// Set the voltage of the ouput or config
+    /// Set the voltage of the output (setpoint)
     Voltage {
         #[clap(help = "volts")]
         v: f32,
     },
-    /// Set the current of the ouput or config
+    /// Set the current limit of the output (setpoint)
     Current {
         #[clap(help = "ampere")]
         a: f32,
     },
-    /// Saves current pannel settings to specified config
+    /// Save the current panel settings to a memory (1 to 5)
     Save {
-        #[clap(help = "1,2,3,4")]
+        #[clap(help = "memory 1 to 5")]
         id: u32,
     },
-    /// Loads config settings of specified no.
+    /// Load the settings stored in a memory (1 to 5)
     Load {
-        #[clap(help = "1,2,3,4")]
+        #[clap(help = "memory 1 to 5")]
         id: u32,
     },
     /// Enable/Disable over current protection
@@ -83,7 +83,7 @@ impl std::convert::TryInto<crate::Command> for Command {
     .literal(clap::builder::styling::AnsiColor::BrightBlue.on_default())
     .placeholder(clap::builder::styling::AnsiColor::Cyan.on_default())
     )]
-pub struct Ka3005p {
+pub struct Psuctl {
     #[clap(subcommand)]
     pub command: Command,
     /// Manually select power supply serial device

@@ -1,0 +1,16 @@
+# API test: a program that uses every public item of psuctl, the way a user's
+# project gets it. CI adds the dependency, then builds and runs it against
+#   1. the packaged crate:  cargo add psuctl --path <packaged crate>   (job crate-api)
+#   2. crates.io:           cargo add psuctl@=<version>   (after publishing, job crate-verify)
+# See .github/workflows/ci.yml. Not part of the published crate (cargo package
+# leaves out folders with their own Cargo.toml).
+[package]
+name = "api-test"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+anyhow = "1"

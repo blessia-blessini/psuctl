@@ -1,5 +1,5 @@
 //! doc
-use crate::{find_serial_port, list_serial_ports, Command, Ka3005p, Status, Switch};
+use crate::{find_serial_port, list_serial_ports, Command, Status, Switch};
 use anyhow::Error;
 use pyo3::exceptions::PyException;
 use pyo3::prelude::*;
@@ -20,15 +20,15 @@ use pyo3::PyErr;
 //   - provide usage examples
 //
 
-struct Ka3005pError(Error);
+struct SupplyError(Error);
 
-impl From<Ka3005pError> for PyErr {
-    fn from(error: Ka3005pError) -> Self {
+impl From<SupplyError> for PyErr {
+    fn from(error: SupplyError) -> Self {
         PyException::new_err(error.0.to_string())
     }
 }
 
-impl From<Error> for Ka3005pError {
+impl From<Error> for SupplyError {
     fn from(error: Error) -> Self {
         Self(error)
     }
@@ -42,7 +42,7 @@ impl From<Error> for Ka3005pError {
 #[pyclass(unsendable)]
 /// Represents a power supply device.
 struct PowerSupply {
-    inner: Ka3005p,
+    inner: crate::PowerSupply,
 }
 
 // helper methods
@@ -58,7 +58,7 @@ impl PowerSupply {
         Ok(self
             .inner
             .execute(command)
-            .map_err(Into::<Ka3005pError>::into)?)
+            .map_err(Into::<SupplyError>::into)?)
     }
 
     /// Get the status of the power supply.
@@ -66,7 +66,7 @@ impl PowerSupply {
     /// Returns:
     ///     Status of the power supply.
     fn _status(&mut self) -> PyResult<Status> {
-        Ok(self.inner.status().map_err(Into::<Ka3005pError>::into)?)
+        Ok(self.inner.status().map_err(Into::<SupplyError>::into)?)
     }
 }
 
@@ -83,10 +83,10 @@ impl PowerSupply {
     fn new(serial_port: Option<&str>) -> PyResult<Self> {
         let supply = match serial_port {
             Some(port) => PowerSupply {
-                inner: Ka3005p::new(port).map_err(Into::<Ka3005pError>::into)?,
+                inner: crate::PowerSupply::new(port).map_err(Into::<SupplyError>::into)?,
             },
             None => PowerSupply {
-                inner: find_serial_port().map_err(Into::<Ka3005pError>::into)?,
+                inner: find_serial_port().map_err(Into::<SupplyError>::into)?,
             },
         };
         Ok(supply)
@@ -115,7 +115,7 @@ impl PowerSupply {
         Ok(self
             .inner
             .run_command(command)
-            .map_err(Into::<Ka3005pError>::into)?)
+            .map_err(Into::<SupplyError>::into)?)
     }
 
     /// Get the output current setting of the power supply.
@@ -238,9 +238,10 @@ impl PowerSupply {
     }
 }
 
-/// Python module for interfacing with the PowerSupply class.
+/// Python module for interfacing with the PowerSupply class. The function name
+/// is the module name (`psuctl.psuctl`, see pyproject.toml).
 #[pymodule]
-fn ka3005p(m: &Bound<'_, PyModule>) -> PyResult<()> {
+fn psuctl(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PowerSupply>()?;
     Ok(())
 }

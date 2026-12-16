@@ -1,20 +1,79 @@
-# psuctl — Python library for KA3005P-compatible power supplies
+# psuctl — Python library for Korad KA3005P and compatible bench power supplies
 This Python library provides a high-level interface to control Korad, Tenma, RS, Velleman, Stamos, and other compatible power supplies via their serial interface. It is built on top of the Rust library [psuctl](https://crates.io/crates/psuctl).
 
-`psuctl` is a drop-in replacement for the `ka3005p` package: the module is still imported as
-`ka3005p`. Install only one of the two, as both provide that module.
+`psuctl` is a fork of the `ka3005p` package. From 0.8.0 on its module is imported as `psuctl`
+(`from psuctl import PowerSupply`); the classes and methods are the same. Coming from `ka3005p`:
+replace the name in your imports. Both packages can be installed side by side; psuctl 0.7.53
+(`pip install psuctl==0.7.53`) is the last version imported as `ka3005p`.
 Source and fork notes: https://github.com/blessia-blessini/psuctl
 
 ## Installation
-Make sure you have Python 3.8 or higher installed. You can install the library from PyPI by running the following command in your terminal:
+Make sure you have Python 3.8 or higher installed. You can install the library from PyPI (the
+Python Package Index) by running the following command in your terminal:
 
 ```bash
 pip install psuctl
 ```
+On Linux the ready-built package needs the system C library glibc 2.35 or newer (Ubuntu 22.04,
+Debian 12 or newer). If the import fails after installing, see [Troubleshooting](#troubleshooting).
+
+## How to use psuctl
+
+Connect the supply (USB) and switch it on first.
+
+```python
+from psuctl import PowerSupply
+
+# List connected power supplies
+devices = PowerSupply.list_power_supplies()
+
+# Take control over a power supply
+#
+# Attention: Only one handle at a time may exist for a single power supply; it is closed
+#            when the object is deleted (del power_supply) or no longer referenced.
+#            A handle may only be used from the Python thread that created it;
+#            using it from another thread raises pyo3_runtime.PanicException,
+#            which derives from BaseException ("except Exception" does not catch it).
+#
+# Without a parameter the first power supply found is used (an Exception if there is none);
+# or name the port: PowerSupply(devices[0]), PowerSupply("COM5").
+power_supply = PowerSupply()
+
+
+# Prepare output voltage and current (the setpoints)
+power_supply.voltage = 12.0
+power_supply.current = 0.5
+
+# Store the current settings in memory slot 1 (of 1 to 5); seen on a KA3005P:
+# storing switches the output off, so store before switching on
+power_supply.save(1)
+
+# Turn on the output
+power_supply.enable()
+
+# Read the measured voltage and current (not the setpoints)
+v = power_supply.voltage
+a = power_supply.current
+
+# Everything at once, as one string: measured values, setpoints (in parentheses), mode, output
+# state, e.g. "Voltage:  5.00 ( 5.00), Current: 0.000 (0.500), CH1: Cv, CH2: Cv Lock: Unlocked, Beep: On, Output: Off"
+print(power_supply.status)
+
+# Turn off the output
+power_supply.disable()
+
+# Load settings from memory slot 2
+power_supply.load(2)
+```
+Errors (no supply found, a port that cannot be opened) raise a plain `Exception` with the message.
+`help(PowerSupply)` in Python lists every method and property.
+Also: `power_supply.is_on()` / `is_off()` (the output state), `power_supply.beep` (`True`/`False`, read and set),
+`power_supply.ovp` and `power_supply.ocp` (set only: over-voltage and over-current protection;
+`True` makes the supply switch its output off above the limit).
 
 ## Troubleshooting
 
-**Linux: `Permission denied` when opening the port.** `list_power_supplies()` finds the supply,
+**Linux: `Permission denied` when opening the port.** `PowerSupply.list_power_supplies()` finds the supply,
 but `PowerSupply(...)` fails: your user may not open the serial device. It belongs to the group
 `dialout` (on some systems `uucp`; `ls -l /dev/ttyACM0` shows it). Add yourself once:
 ```bash
@@ -23,61 +82,29 @@ sudo usermod -aG dialout "$USER"
 Then **log out and log in again, or restart** — the new group counts only for new logins; until
 then the error stays. `groups` must list `dialout` afterwards.
 
-**`No module named 'ka3005p'` although `pip install psuctl` ran.** psuctl was installed into a
-different Python than the one that runs your script (system Python vs. a venv, or a venv whose
-`pip` step failed). Use the same interpreter for both and check it:
+**`No module named 'psuctl'` although `pip install psuctl` ran.** psuctl was installed into a
+different Python than the one that runs your script (system Python vs. a virtual environment
+(venv), or a venv whose `pip` step failed). Use the same interpreter for both and check it:
 ```bash
 python3 -m venv ~/psuctl-venv                 # Debian/Ubuntu: needs the package python3-venv
 ~/psuctl-venv/bin/python -m pip install psuctl
 ~/psuctl-venv/bin/python -m pip show psuctl   # must print "Name: psuctl"
 ~/psuctl-venv/bin/python your_script.py
 ```
+Windows (PowerShell):
+```powershell
+py -3 -m venv $HOME\psuctl-venv
+& $HOME\psuctl-venv\Scripts\python.exe -m pip install psuctl
+& $HOME\psuctl-venv\Scripts\python.exe -m pip show psuctl   # must print "Name: psuctl"
+& $HOME\psuctl-venv\Scripts\python.exe your_script.py
+```
 If `python3 -m venv` printed a warning about `ensurepip`, the venv has no `pip`: install
 `python3-venv` (`sudo apt install python3-venv`), delete the venv folder and create it again.
 
-## How to use psuctl
-
-```python
-from ka3005p import PowerSupply  # from psuctl in future versions, old name kept for drop-in replacement in versions before 0.8.0
-
-# List connected power supplies
-devices = PowerSupply.list_power_supplies()
-
-# Take control over a power supply
-#
-# Attention: Only one handle at the time is allowed to exist for a single PowerSupply.
-#            A handle may only be used from the Python thread that created it;
-#            using it from another thread raises pyo3_runtime.PanicException,
-#            which derives from BaseException ("except Exception" does not catch it).
-#
-#  Note: If no parameter is specified the first power supply which was found will be used.
-power_supply = PowerSupply(devices[0])
-
-
-# Prepare output voltage and current
-power_supply.voltage = 12.0
-power_supply.current = 0.5
-
-# Turn on the output
-power_supply.enable()
-
-# Read voltage and current  
-v = power_supply.voltage
-a = power_supply.current
-
-# Store current settings in memory slot 1
-power_supply.save(1)
-
-# Turn off the output
-power_supply.disable()
-
-# Load settings from memory slot 2
-power_supply.load(2)
-```
-
 ## Building from Source
-If you need to build the library from the source, you'll need Python development headers and Rust installed.
-On Windows (MSVC Rust toolchain) you also need the Visual Studio Build Tools with the
+If you need to build the library from the source, you'll need the Python development headers
+(Debian/Ubuntu: `sudo apt install python3-dev`) and [Rust](https://rustup.rs) installed.
+On Windows (MSVC, the Microsoft Visual C++ Rust toolchain) you also need the Visual Studio Build Tools with the
 "Desktop development with C++" workload, which provides the linker `link.exe`.
 
 1. Clone the repository:
@@ -87,8 +114,8 @@ On Windows (MSVC Rust toolchain) you also need the Visual Studio Build Tools wit
    ```
 
 2. Create a virtual environment (venv) in the repository and activate it.
-   Everything below — maturin and the built `ka3005p` module — is installed
-   **into this venv only**, not into your system Python. `maturin develop`
+   Everything below — maturin (the build tool for Python packages written in Rust) and the
+   built `psuctl` module — is installed **into this venv only**, not into your system Python. `maturin develop`
    refuses to run without an active venv. The folder `.venv/` is git-ignored;
    delete it to start from scratch.
 
@@ -116,22 +143,23 @@ On Windows (MSVC Rust toolchain) you also need the Visual Studio Build Tools wit
    maturin develop --release
    ```
 
-4. Check that it imports (with the power supply plugged in, the list is not empty; the module
-   is `psuctl` in future versions, the old name `ka3005p` is kept for drop-in replacement in
-   versions before 0.8.0):
+4. Check that it imports (with the power supply plugged in, the list is not empty):
    ```bash
-   python -c "from ka3005p import PowerSupply; print(PowerSupply.list_power_supplies())"
+   python -c "from psuctl import PowerSupply; print(PowerSupply.list_power_supplies())"
    ```
 
    Without activating, the venv's interpreter can also be called directly:
    `.\.venv\Scripts\python.exe your_script.py` (Windows) or
    `.venv/bin/python your_script.py` (Linux / macOS).
 
-5. To build a wheel for use in another environment:
+5. To build a wheel (an installable package file) for another Python environment, or another
+   computer with the same operating system and processor type:
    ```bash
    maturin build --release
    ```
-   The wheel lands in `target/wheels/`. Install it in the other environment.
+   The wheel lands in `target/wheels/`. Install it in the other environment; it works with
+   every Python from 3.8 on (one wheel for all versions: it uses Python's stable binary
+   interface, "abi3").
    On Linux / macOS the shell expands the `*`:
    ```bash
    python -m pip install target/wheels/psuctl-*.whl

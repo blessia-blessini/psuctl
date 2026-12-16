@@ -1,6 +1,6 @@
 # Builds the Python module (the wheel): maturin uses this crate (pyproject.toml,
 # manifest-path). The code is psuctl's own src/py_module.rs behind its feature
-# python_module, exactly as upstream ka3005p has it; this crate only switches the
+# python_module, as upstream ka3005p has it; this crate only switches the
 # feature on. Not published. In the workspace so that tools which do not enable
 # optional features - the FOSS scan (ORT runs "cargo metadata" without them) -
 # still see pyo3 and the other crates compiled into the wheel.

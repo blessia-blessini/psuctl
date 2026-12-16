@@ -1,14 +1,13 @@
-// Uses every public item of upstream ka3005p 0.7.0, so a removed or changed
-// item fails the build. Runs without a power supply: what needs one is only
-// type-checked.
-use ka3005p::{Channel, Command, Flags, Ka3005p, Lock, Mode, Status, Switch};
+// Uses every public item of psuctl, so a removed or changed item fails the
+// build. Runs without a power supply: what needs one is only type-checked.
+use psuctl::{Channel, Command, Flags, Lock, Mode, PowerSupply, Status, Switch};
 
 //**************************************************************
 // type_checked_only
 //**************************************************************
 /// Never called: compiles the calls that need a real supply.
 #[allow(dead_code)]
-fn type_checked_only(mut psu: Ka3005p) -> anyhow::Result<()> {
+fn type_checked_only(mut psu: PowerSupply) -> anyhow::Result<()> {
     psu.execute(Command::Power(Switch::Off))?;
     psu.execute(Command::Beep(Switch::On))?;
     psu.execute(Command::Ovp(Switch::On))?;
@@ -26,13 +25,25 @@ fn type_checked_only(mut psu: Ka3005p) -> anyhow::Result<()> {
     let _: bool = psu.read_output_enable()?;
     let _: f32 = psu.read_set_voltage()? + psu.read_set_current()?;
     let _: f32 = psu.read_measured_voltage()? + psu.read_measured_current()?;
-    let _: fn(Box<dyn ka3005p::serialport::SerialPort>) -> anyhow::Result<Ka3005p> =
-        Ka3005p::new_from_serial;
+    let _: fn(Box<dyn psuctl::serialport::SerialPort>) -> anyhow::Result<PowerSupply> =
+        PowerSupply::new_from_serial;
     let _ = (Channel::One, Channel::Two, Lock::Locked, Lock::Unlocked, Mode::Cc, Mode::Cv);
-    let _: Option<ka3005p::cli::Ka3005p> = None;
+    let _: Option<psuctl::cli::Psuctl> = None;
     Ok(())
 }
 // type_checked_only END ****************************************
+
+
+//**************************************************************
+// old_name_still_compiles
+//**************************************************************
+/// Code written for 0.7 names the supply `Ka3005p`: it still compiles (with a
+/// deprecation warning, allowed here) and is the same type as `PowerSupply`.
+#[allow(dead_code, deprecated)]
+fn old_name_still_compiles(psu: psuctl::Ka3005p) -> PowerSupply {
+    psu
+}
+// old_name_still_compiles END **********************************
 
 
 //**************************************************************
@@ -46,13 +57,13 @@ fn main() -> anyhow::Result<()> {
     assert_eq!(String::from(Command::Voltage(5.0)), "VSET1:5.00");
 
     // Without hardware: listing works, opening a missing port is an error
-    let ports = ka3005p::list_serial_ports();
+    let ports = psuctl::list_serial_ports();
     println!("detected supplies: {}", ports.len());
-    assert!(Ka3005p::new("NO-SUCH-PORT").is_err());
+    assert!(PowerSupply::new("NO-SUCH-PORT").is_err());
     if ports.is_empty() {
-        assert!(ka3005p::find_serial_port().is_err());
+        assert!(psuctl::find_serial_port().is_err());
     }
-    println!("drop-in test passed");
+    println!("API test passed");
     Ok(())
 }
 // main END *****************************************************

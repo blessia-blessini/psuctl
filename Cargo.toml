@@ -1,11 +1,11 @@
 [workspace]
-# python-module/ builds the wheel (see its Cargo.toml); dropin-test/ is its own workspace.
+# python-module/ builds the wheel (see its Cargo.toml); api-test/ is its own workspace.
 members = ["python-module"]
 
 [workspace.package]
 # One version for psuctl and its Python module; from 0.7.51 on: versions 0.7.3 to 0.7.50
 # are left free for upstream.
-version = "0.7.53"
+version = "0.8.0"
 
 [workspace.dependencies]
 # No features here: the published library must not force pyo3's abi3 on users
@@ -16,8 +16,8 @@ version = "0.7.53"
 pyo3 = { version = "0.29" }
 
 [package]
-# Published as "psuctl"; the library and the commands keep the name ka3005p, so
-# code and scripts written for upstream ka3005p 0.7 work unchanged (drop-in).
+# Published as "psuctl"; from 0.8.0 on the library and the command are named
+# psuctl too (0.7.x kept the name ka3005p as a drop-in for upstream ka3005p 0.7).
 name = "psuctl"
 version.workspace = true
 authors = [
@@ -30,7 +30,7 @@ edition = "2021"
 autobins = false
 license = "MIT OR Apache-2.0"
 readme = "README.md"
-description = "CLI and library to remote control Korad KA3005P and compatible bench power supplies (drop-in fork of ka3005p)"
+description = "CLI and library to remote control Korad KA3005P and compatible bench power supplies (fork of ka3005p)"
 repository = "https://github.com/blessia-blessini/psuctl"
 keywords = ["power-supply", "remote-control", "serial", "ka3005p", "korad"]
 categories = ["command-line-utilities"]
@@ -64,16 +64,11 @@ human-panic = "2.0.4"
 python_module = ["pyo3"]
 
 [lib]
-name = "ka3005p"
+name = "psuctl"
 path = "src/lib.rs"
 # Only rlib: the Python module (cdylib) is built by maturin, see pyproject.toml.
 crate-type = ["rlib"]
 
-[[bin]]
-name = "ka3005p"
-path = "src/bin/main.rs"
-
-# The same program under the new name
 [[bin]]
 name = "psuctl"
 path = "src/bin/psuctl.rs"

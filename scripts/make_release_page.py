@@ -33,7 +33,7 @@ Only the Python standard library is used (Python >= 3.8).
 
 Example:
     python scripts/make_release_page.py --in in --out release --version 0.7.0 \
-        --repo owner/ka3005p --tag 0.7.0
+        --repo owner/psuctl --tag 0.7.0
 """
 
 import argparse
@@ -240,8 +240,9 @@ Not sure? **Windows:** Settings → System → About → *System type* (x64 or A
 
 The wheels work with **{", ".join(py_versions)}** (`python --version`).
 
-**Coming from `ka3005p`?** psuctl is the same program: the file also works when renamed to
-`ka3005p` (`ka3005p.exe`), and the Python module is still imported as `ka3005p`.
+**Coming from `ka3005p` or psuctl 0.7?** From 0.8.0 on the command is `psuctl` and the Python
+module is imported as `psuctl` (`from psuctl import PowerSupply`): in your scripts, replace
+`ka3005p` by `psuctl`. The commands and options are unchanged.
 
 ## 2. Install and use the CLI
 
@@ -288,7 +289,7 @@ python -m pip install psuctl            # from PyPI
 python -m pip install <the .whl file>   # or a wheel from this page
 ```
 ```python
-from ka3005p import PowerSupply  # from psuctl in future versions, old name kept for drop-in replacement in versions before 0.8.0
+from psuctl import PowerSupply
 
 ps = PowerSupply()          # first supply found; or PowerSupply("COM5")
 ps.voltage = 5.0

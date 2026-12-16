@@ -29,13 +29,13 @@
 #
 # Publishing (only for a tag "v<Cargo.toml version>", e.g. v0.7.51), in this order:
 #   TestPyPI   psuctl   - rehearsal first; then pip install from it on 8 runner/Python pairs
-#   crates.io  psuctl   - waits for approval (environment crates-io); then the drop-in test
+#   crates.io  psuctl   - waits for approval (environment crates-io); then the API test
 #   PyPI       psuctl   - waits for approval (environment pypi); then the same pip test
 # Each publish is followed by a test of what was published. The GitHub Release (job
 # package) comes first, only after every build and test of the packages passed.
 #
 # The smoke test runs WITHOUT hardware here (no power supply on hosted runners).
-# With a supply on your bench, run it locally with --device, see README.md
+# With a supply on your bench, run it locally with --device, see DEVELOPMENT.md
 # "Smoke tests".
 
 name: CI
@@ -220,7 +220,7 @@ jobs:
           cargo test --locked --target ${{ matrix.target }} --all-targets
           cargo test --locked --target ${{ matrix.target }} --doc
 
-      - name: Build CLI (release; both commands, ka3005p and psuctl)
+      - name: Build CLI (release)
         run: cargo build --locked --release --target ${{ matrix.target }}
 
       # Into the Python package folder, so maturin packs it into the wheel. Not in
@@ -230,7 +230,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: third-party-notices
-          path: python/ka3005p
+          path: python/psuctl
 
       - name: Build Python wheel
         # auditwheel check: on Linux, fail if the module links a library outside the
@@ -241,15 +241,13 @@ jobs:
 
       - name: Check the wheel carries the third-party notices
         if: needs.notices.outputs.found == 'true'
-        run: python -m zipfile -l dist/*.whl | grep -q "ka3005p/THIRD-PARTY-NOTICES.md"
+        run: python -m zipfile -l dist/*.whl | grep -q "psuctl/THIRD-PARTY-NOTICES.md"
 
       - name: Install Python wheel
         run: python -m pip install --disable-pip-version-check dist/*.whl
 
-      - name: Smoke test (no hardware; both commands and the wheel)
-        run: |
-          python scripts/smoke_test.py --cli "target/${{ matrix.target }}/release/ka3005p$EXE" --python
-          python scripts/smoke_test.py --cli "target/${{ matrix.target }}/release/psuctl$EXE"
+      - name: Smoke test (no hardware; the command and the wheel)
+        run: python scripts/smoke_test.py --cli "target/${{ matrix.target }}/release/psuctl$EXE" --python
 
       - name: Oldest supported Python
         if: matrix.oldest_python
@@ -430,8 +428,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  crate-dropin:
-    name: crate package + drop-in test (code for upstream ka3005p 0.7.0)
+  crate-api:
+    name: crate package + API test
     needs: lint
     runs-on: ubuntu-22.04
     timeout-minutes: 20    # a hung runner fails in minutes, not after 6 hours
@@ -443,30 +441,20 @@ jobs:
       - name: Package the crate as crates.io would get it (and build it)
         run: cargo publish --locked --dry-run
 
-      # psuctl first, while libudev is NOT installed: proves it needs no system library
-      - name: Drop-in test against the packaged psuctl, renamed to ka3005p (no libudev)
-        working-directory: dropin-test
+      # libudev is not installed on this runner: proves psuctl needs no system library
+      - name: API test against the packaged psuctl (no libudev)
+        working-directory: api-test
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' ../Cargo.toml | head -n 1)
-          cargo add psuctl --rename ka3005p --path "../target/package/psuctl-$version"
+          cargo add psuctl --path "../target/package/psuctl-$version"
           cargo run
           if grep -q 'name = "libudev' Cargo.lock; then echo "::error::psuctl pulls in libudev"; exit 1; fi
-          git checkout -- Cargo.toml && rm -rf Cargo.lock target
-
-      - name: Install libudev (upstream ka3005p 0.7.0 needs it on Linux)
-        run: sudo apt-get update && sudo apt-get install -y libudev-dev pkg-config
-
-      - name: Drop-in test against upstream ka3005p 0.7.0 (proves the test code is upstream code)
-        working-directory: dropin-test
-        run: |
-          cargo add ka3005p@=0.7.0
-          cargo run
 
   package:
     name: package + download page
-    # sdist and crate-dropin too: on a tag this job makes the public GitHub Release,
+    # sdist and crate-api too: on a tag this job makes the public GitHub Release,
     # which must not appear while a test of what gets published is still red
-    needs: [notices, build-test, macos-universal, sdist, crate-dropin]
+    needs: [notices, build-test, macos-universal, sdist, crate-api]
     runs-on: ubuntu-24.04
     timeout-minutes: 15    # a hung runner fails in minutes, not after 6 hours
     permissions:
@@ -565,7 +553,7 @@ jobs:
     if: needs.package.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15    # a hung runner fails in minutes, not after 6 hours
-    environment: testpypi   # Trusted Publishing: no token; see README "Releasing"
+    environment: testpypi   # Trusted Publishing: no token; see DEVELOPMENT.md "Releasing"
     permissions:
       id-token: write
     steps:
@@ -677,7 +665,7 @@ jobs:
           echo "crates.io trusted publishing works for this repository, ci.yml and environment crates-io."
 
   crate-verify:
-    name: drop-in test against psuctl from crates.io
+    name: API test against psuctl from crates.io
     needs: [package, crate-publish]
     runs-on: ubuntu-22.04
     timeout-minutes: 20    # a hung runner fails in minutes, not after 6 hours
@@ -687,15 +675,15 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@v2
 
       - name: cargo add psuctl from crates.io (retries while the index updates), run
-        working-directory: dropin-test
+        working-directory: api-test
         env:
           VERSION: ${{ needs.package.outputs.version }}
         run: |
           for i in $(seq 1 10); do
-            cargo add "psuctl@=$VERSION" --rename ka3005p && break
+            cargo add "psuctl@=$VERSION" && break
             echo "psuctl $VERSION not in the index yet, retry $i/10 in 30 s"; sleep 30
           done
-          grep -q "psuctl" Cargo.toml || { echo "::error::psuctl $VERSION not found on crates.io"; exit 1; }
+          grep -q '^psuctl = ' Cargo.toml || { echo "::error::psuctl $VERSION not found on crates.io"; exit 1; }
           cargo run
 
   # ---- PyPI (last: after crates.io, so both registries stay in step) ---

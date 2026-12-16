@@ -72,7 +72,7 @@ class MakeReleasePageTest(unittest.TestCase):
 
     def run_main(self, *extra):
         return mrp.main(["--in", str(self.in_dir), "--out", str(self.out_dir),
-                         "--version", VERSION, "--repo", "owner/ka3005p", *extra])
+                         "--version", VERSION, "--repo", "owner/psuctl", *extra])
 
     def test_wheel_tags(self):
         self.assertEqual(mrp.wheel_tags("ka3005p-0.7.0-cp312-cp312-win_amd64.whl"),
@@ -80,7 +80,7 @@ class MakeReleasePageTest(unittest.TestCase):
         self.assertEqual(mrp.wheel_tags("psuctl-0.7.51-cp38-abi3-win_amd64.whl"),
                          ("cp38", "abi3", "win_amd64"))
         with self.assertRaises(ValueError):
-            mrp.wheel_tags("ka3005p.exe")
+            mrp.wheel_tags("psuctl.exe")
 
     def test_python_label(self):
         self.assertEqual(mrp.python_label("cp312"), "Python 3.12")
@@ -210,7 +210,7 @@ class ParseStatusTest(unittest.TestCase):
 # AbsoluteCliTest
 #**************************************************************
 class AbsoluteCliTest(unittest.TestCase):
-    """CI ran the smoke test with --cli ./ka3005p-universal-apple-darwin; the
+    """CI ran the smoke test with --cli ./psuctl-universal-apple-darwin; the
     bare name it became was looked up on PATH and not found (macOS)."""
 
     def test_dot_slash_name_becomes_absolute_in_cwd(self):
@@ -218,29 +218,18 @@ class AbsoluteCliTest(unittest.TestCase):
             old_cwd = os.getcwd()
             os.chdir(tmp)
             try:
-                result = smoke_test.absolute_cli(Path("./ka3005p-test-cli"))
+                result = smoke_test.absolute_cli(Path("./psuctl-test-cli"))
             finally:
                 os.chdir(old_cwd)
             self.assertTrue(result.is_absolute(), result)
-            self.assertEqual(result, Path(tmp).resolve() / "ka3005p-test-cli")
+            self.assertEqual(result, Path(tmp).resolve() / "psuctl-test-cli")
             self.assertGreater(len(result.parts), 1)  # never a bare name
 
     def test_absolute_path_unchanged(self):
-        path = Path(tempfile.gettempdir()).resolve() / "ka3005p"
+        path = Path(tempfile.gettempdir()).resolve() / "psuctl"
         self.assertEqual(smoke_test.absolute_cli(path), path)
 # AbsoluteCliTest END ******************************************
 
-
-#**************************************************************
-# CommandNameTest
-#**************************************************************
-class CommandNameTest(unittest.TestCase):
-
-    def test_names(self):
-        self.assertEqual(smoke_test.command_name(Path("target/release/psuctl.exe")), "psuctl")
-        self.assertEqual(smoke_test.command_name(Path("./psuctl-universal-apple-darwin")), "psuctl")
-        self.assertEqual(smoke_test.command_name(Path("target/release/ka3005p")), "ka3005p")
-# CommandNameTest END ******************************************
 
 
 #**************************************************************

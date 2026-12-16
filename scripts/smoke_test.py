@@ -15,7 +15,7 @@
 # MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
 # END OF NOTE
 
-"""Elementary smoke tests for the CLI (ka3005p or psuctl) and, optionally, the Python module.
+"""Elementary smoke tests for the CLI psuctl and, optionally, the Python module.
 
 Two modes:
 
@@ -36,9 +36,9 @@ Exit codes: 0 = all checks passed, 1 = a check failed,
 Only the Python standard library is used (Python >= 3.8).
 
 Examples:
-    python scripts/smoke_test.py --cli target/release/ka3005p
-    python scripts/smoke_test.py --cli target/release/ka3005p.exe --python
-    python scripts/smoke_test.py --cli target/release/ka3005p.exe --python --device COM5
+    python scripts/smoke_test.py --cli target/release/psuctl
+    python scripts/smoke_test.py --cli target/release/psuctl.exe --python
+    python scripts/smoke_test.py --cli target/release/psuctl.exe --python --device COM5
     python scripts/smoke_test.py --python      # only the installed module (pip install psuctl)
 """
 
@@ -57,7 +57,7 @@ SUBCOMMANDS = ("power", "status", "voltage", "current", "save", "load",
                "ocp", "ovp", "beep", "list", "interactive")
 
 # A port name that cannot exist, so opening it must fail cleanly.
-MISSING_PORT = "KA3005P-NO-SUCH-PORT" if os.name == "nt" else "/dev/ka3005p-no-such-port"
+MISSING_PORT = "PSUCTL-NO-SUCH-PORT" if os.name == "nt" else "/dev/psuctl-no-such-port"
 
 # Markers of a Rust panic (plain, and as reported by the human_panic crate).
 PANIC_MARKERS = ("panicked", "Well, this is embarrassing")
@@ -122,8 +122,8 @@ def run_cli(cli, *args, timeout=30):
 def run_python(code, *args):
     """Run code in a fresh interpreter, outside the repository.
 
-    The working directory is a temp dir, so `import ka3005p` resolves to the
-    installed module and never to the source folder python/ka3005p.
+    The working directory is a temp dir, so `import psuctl` resolves to the
+    installed module and never to the source folder python/psuctl.
     """
     with tempfile.TemporaryDirectory() as tmp:
         proc = subprocess.run([sys.executable, "-c", code, *args], capture_output=True,
@@ -155,14 +155,8 @@ def cargo_version():
 # cargo_version END ********************************************
 
 
-#**************************************************************
-# command_name
-#**************************************************************
-def command_name(cli):
-    """The name the CLI shows in --version: both commands are built from one
-    program (src/bin/run.rs); a file named psuctl* is psuctl, any other ka3005p."""
-    return "psuctl" if Path(cli).name.startswith("psuctl") else "ka3005p"
-# command_name END *********************************************
+# The name the CLI shows in --version, whatever the file is called (src/bin/psuctl.rs).
+COMMAND_NAME = "psuctl"
 
 
 #**************************************************************
@@ -190,7 +184,7 @@ def no_hw_cli_checks(runner, cli):
     def version():
         code, out, err = run_cli(cli, "--version")
         assert code == 0, f"exit {code}, stderr {err.strip()!r}"
-        expected = f"{command_name(cli)} {cargo_version()}"
+        expected = f"{COMMAND_NAME} {cargo_version()}"
         assert out.strip() == expected, f"got {out.strip()!r}, expected {expected!r}"
         return out.strip()
 
@@ -263,13 +257,25 @@ def no_hw_python_checks(runner, detected_empty=None):
 
     def imports():
         code, out, err = run_python(
-            "import os, ka3005p; print(os.path.dirname(ka3005p.__file__))")
+            "import os, psuctl; print(os.path.dirname(psuctl.__file__))")
         assert code == 0, f"import failed: {err.strip()}"
         return f"from {out.strip()}"
 
+    def no_old_module():
+        # From 0.8.0 on the wheel has only the package psuctl, so it can be
+        # installed beside upstream's ka3005p without overwriting its module.
+        code, out, err = run_python(
+            "import importlib.metadata as m\n"
+            "files = [str(f) for f in m.files('psuctl') or []]\n"
+            "assert files, 'no file list in the metadata of psuctl'\n"
+            "print(sorted({f.split('/')[0] for f in files}))\n"
+            "assert not [f for f in files if f.startswith('ka3005p')], files\n")
+        assert code == 0, err.strip()
+        return f"top-level entries {out.strip()}"
+
     def lists():
         code, out, err = run_python(
-            "from ka3005p import PowerSupply\n"
+            "from psuctl import PowerSupply\n"
             "devs = PowerSupply.list_power_supplies()\n"
             "assert isinstance(devs, list), type(devs)\n"
             "print(devs)")
@@ -281,7 +287,7 @@ def no_hw_python_checks(runner, detected_empty=None):
     def missing_port_raises_exception():
         code, out, err = run_python(
             "import sys\n"
-            "from ka3005p import PowerSupply\n"
+            "from psuctl import PowerSupply\n"
             "try:\n"
             "    PowerSupply(sys.argv[1])\n"
             "except Exception as e:\n"
@@ -295,7 +301,7 @@ def no_hw_python_checks(runner, detected_empty=None):
     def no_supply_raises_exception():
         code, out, err = run_python(
             "import sys\n"
-            "from ka3005p import PowerSupply\n"
+            "from psuctl import PowerSupply\n"
             "try:\n"
             "    PowerSupply()\n"
             "except Exception as e:\n"
@@ -306,7 +312,8 @@ def no_hw_python_checks(runner, detected_empty=None):
         assert_no_panic(out, err)
 
     runner.check("python: installed psuctl has the Cargo.toml version", distribution_version)
-    runner.check("python: import ka3005p (installed module)", imports)
+    runner.check("python: import psuctl (installed module)", imports)
+    runner.check("python: the wheel has no module ka3005p", no_old_module)
     runner.check("python: list_power_supplies() returns a list", lists)
     runner.check("python: missing port raises a catchable Exception", missing_port_raises_exception)
     if state["detected_empty"]:
@@ -412,7 +419,7 @@ def hw_checks(runner, cli, device, with_python):
     def python_reads():
         code, out, err = run_python(
             "import sys\n"
-            "from ka3005p import PowerSupply\n"
+            "from psuctl import PowerSupply\n"
             "ps = PowerSupply(sys.argv[1])\n"
             "print(ps.status)\n"
             "assert isinstance(ps.voltage, float)\n", device)
@@ -432,7 +439,7 @@ def hw_checks(runner, cli, device, with_python):
 def absolute_cli(path):
     """The CLI path made absolute.
 
-    Path("./ka3005p") becomes the bare name "ka3005p", and on Linux/macOS
+    Path("./psuctl") becomes the bare name "psuctl", and on Linux/macOS
     subprocess looks a bare name up on PATH only, never in the current folder
     (Windows does search it) - so a file that is_file() sees is "not found".
     """
@@ -446,7 +453,7 @@ def absolute_cli(path):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--cli", type=Path,
-                        help="path to the ka3005p or psuctl executable")
+                        help="path to the psuctl executable")
     parser.add_argument("--python", action="store_true",
                         help="also check the installed Python module (this interpreter)")
     parser.add_argument("--device", metavar="PORT",
