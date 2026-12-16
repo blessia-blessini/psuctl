@@ -3,20 +3,29 @@
   "source": {
     "product": {
       "repository": "blessia-blessini/psuctl",
-      "ref": "c6c0755a080c2c0f0ffc92e4da2996e79a39dd37"
+      "ref": "56f7b9c12168c8a20bb9dabbd41aaac96056dc12"
     },
     "date": "2026-12-16",
-    "legattice": "ffd9b89cac2f282b622618262c644b5869d74ea4",
+    "legattice": "0b6db429f2d01b6b8e5674dffcf8721b22e0e903",
     "ledger": "487403575645a253a19f51b03506a8bc9e9fbe94",
-    "run": "https://github.com/blessia-blessini/psuctl/actions/runs/49792196296",
+    "run": "https://github.com/blessia-blessini/psuctl/actions/runs/49849153529",
     "locks": [
       {
         "file": "Cargo.lock",
-        "sha256": "28f110be902e341cb0ada767784f1a4dcd62c14e1832e967233fe508d01331b3"
+        "sha256": "28f110be902e341cb0ada767784f1a4dcd62c14e1832e967233fe508d01331b3",
+        "ownPackages": [
+          "psuctl",
+          "psuctl-python"
+        ],
+        "thirdPartySha256": "1507bae15b4ff1051a7e89d54f5b6397652b1ff8cbbbce828c8c41fee7e8a463"
       },
       {
         "file": "packaging/msix/psuctl-start/Cargo.lock",
-        "sha256": "8e06f67da6c5961ba0ba5f68c759db226455f6e3873feaf43b03d1b7648dabac"
+        "sha256": "8e06f67da6c5961ba0ba5f68c759db226455f6e3873feaf43b03d1b7648dabac",
+        "ownPackages": [
+          "psuctl-start"
+        ],
+        "thirdPartySha256": "2fe1df5333a247c4381a134cb1d197aa168f716f385937580e8b98bcb917986e"
       }
     ]
   },
