@@ -31,6 +31,10 @@ cargo build --release
 This builds `target/release/psuctl` (`.exe` on Windows). No system library is needed: on Linux the supply is detected
 through `/sys/class/tty`, without libudev (a Linux device library that upstream needed).
 
+Optional: the `justfile` holds short forms for [just](https://github.com/casey/just), a command
+runner (`cargo install just`): `just` runs `cargo fix`, `cargo fmt` and the tests; `just datasheets`
+downloads the supply's manuals.
+
 ## Python bindings
 The Python module is built from this repository with [maturin](https://www.maturin.rs)
 inside a **virtual environment (venv)** in `.venv/`: maturin and the module are installed

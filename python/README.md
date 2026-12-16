@@ -15,7 +15,8 @@ Python Package Index) by running the following command in your terminal:
 pip install psuctl
 ```
 On Linux the ready-built package needs the system C library glibc 2.35 or newer (Ubuntu 22.04,
-Debian 12 or newer). If the import fails after installing, see [Troubleshooting](#troubleshooting).
+Debian 12 or newer). On an older system pip builds psuctl from source instead, which needs Rust;
+see [Troubleshooting](#troubleshooting) if that fails.
 
 ## How to use psuctl
 
@@ -100,6 +101,16 @@ py -3 -m venv $HOME\psuctl-venv
 ```
 If `python3 -m venv` printed a warning about `ensurepip`, the venv has no `pip`: install
 `python3-venv` (`sudo apt install python3-venv`), delete the venv folder and create it again.
+
+**Older Linux: `pip install psuctl` fails with an error about Rust or Cargo, or the import fails
+with `version 'GLIBC_2.3x' not found`.** The ready-built package needs glibc 2.35 or newer
+(`ldd --version` shows yours). On an older system pip falls back to building psuctl from source:
+install what [Building from Source](#building-from-source) lists (Rust, the Python development
+headers), then build and install it from the source package (this also replaces an installed
+ready-built package):
+```bash
+pip install --force-reinstall --no-binary psuctl psuctl
+```
 
 ## Building from Source
 If you need to build the library from the source, you'll need the Python development headers
