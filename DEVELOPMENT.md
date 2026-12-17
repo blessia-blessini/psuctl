@@ -99,7 +99,7 @@ The last line says whether hardware was tested: `hardware: RUN on <port>` or
    | :--- | :--- | :--- |
    | Linux | `ubuntu-22.04` | `ubuntu-22.04-arm` |
    | Windows | `windows-latest` | `windows-11-arm` |
-   | macOS | `macos-15-intel` | `macos-15` (Apple Silicon) |
+   | macOS | `macos-15-intel` | `macos-latest` (Apple Silicon) |
 
 3. **macOS universal** — combines both macOS CLI builds with Apple's tool `lipo` into one binary for
    x64 + arm64 and smoke-tests it.
