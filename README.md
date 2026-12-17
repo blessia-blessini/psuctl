@@ -253,3 +253,4 @@ at your option.
 
 Contributing: pull requests need the [Contributor Licence Agreement](https://github.com/blessia-blessini/psuctl/blob/dev/CLA.md) (one comment on your
 first pull request). Privacy: psuctl collects no data at all, see [PRIVACY.md](https://github.com/blessia-blessini/psuctl/blob/dev/PRIVACY.md).
+Security: report vulnerabilities privately, see [SECURITY.md](https://github.com/blessia-blessini/psuctl/blob/dev/SECURITY.md).

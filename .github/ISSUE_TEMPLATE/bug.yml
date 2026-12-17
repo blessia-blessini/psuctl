@@ -1,0 +1,73 @@
+name: 🐞 Bug report
+description: psuctl does something wrong, or fails
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting. **Before you paste any output, remove serial numbers**
+        (`psuctl list` and the supply's identity show them, e.g. `SN:...`), user names and paths.
+        This issue is public.
+  - type: input
+    id: version
+    attributes:
+      label: psuctl version
+      description: Output of `psuctl --version`, or `pip show psuctl` for the Python module.
+      placeholder: psuctl 0.8.0
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Installed from
+      options:
+        - cargo install / crates.io (Rust library)
+        - pip / PyPI (Python module)
+        - Microsoft Store
+        - GitHub Release download
+        - built from source
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Windows 11 x64, Ubuntu 24.04 arm64, macOS 15 ...
+    validations:
+      required: true
+  - type: input
+    id: supply
+    attributes:
+      label: Power supply
+      description: Model and firmware version, without the serial number.
+      placeholder: KORAD KA3005P V6.1
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did
+      description: The command(s) or code, step by step.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Error message or output (serial numbers removed). With `RUST_LOG=debug` psuctl logs every command it sends.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I removed serial numbers, user names and paths from everything above.
+          required: true
+        - label: It happens with the latest released psuctl.

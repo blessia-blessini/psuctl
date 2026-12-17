@@ -1,0 +1,22 @@
+name: ✨ Feature request
+description: Suggest a new command or ability
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you want to do?
+      description: The task you want to solve, not yet the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How could psuctl help?
+      description: A command, a library or Python function, an example of how you would use it.
+  - type: input
+    id: supply
+    attributes:
+      label: Power supply
+      description: Model, if the feature is about a supply (without the serial number).
+      placeholder: KORAD KA3005P
