@@ -3,16 +3,16 @@
   "source": {
     "product": {
       "repository": "blessia-blessini/psuctl",
-      "ref": "56f7b9c12168c8a20bb9dabbd41aaac96056dc12"
+      "ref": "010cdbd67f7c682d3dd44bbfea79a0e657278a71"
     },
-    "date": "2026-12-16",
+    "date": "2026-12-18",
     "legattice": "0b6db429f2d01b6b8e5674dffcf8721b22e0e903",
     "ledger": "487403575645a253a19f51b03506a8bc9e9fbe94",
-    "run": "https://github.com/blessia-blessini/psuctl/actions/runs/49849153529",
+    "run": "https://github.com/blessia-blessini/psuctl/actions/runs/50348811468",
     "locks": [
       {
         "file": "Cargo.lock",
-        "sha256": "28f110be902e341cb0ada767784f1a4dcd62c14e1832e967233fe508d01331b3",
+        "sha256": "1f45a4448840f4170afb274a057835d8a9d6b20dddbaa49b87bab725b051aa2b",
         "ownPackages": [
           "psuctl",
           "psuctl-python"
