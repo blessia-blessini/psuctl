@@ -452,11 +452,13 @@ jobs:
 
       # A program written for upstream ka3005p 0.7.0, unchanged: only the dependency
       # line renames psuctl to ka3005p. Deprecation warnings are expected, so the
-      # toolchain action's "-D warnings" is switched off for this step.
+      # toolchain action's "deny warnings" is switched off for this step: it sets
+      # CARGO_BUILD_WARNINGS=deny (cargo's build.warnings), older versions RUSTFLAGS.
       - name: Drop-in test against the packaged psuctl (code written for ka3005p 0.7.0)
         working-directory: api-test/dropin-0.7.0
         env:
           RUSTFLAGS: ""
+          CARGO_BUILD_WARNINGS: warn
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' ../../Cargo.toml | head -n 1)
           cargo add psuctl --rename ka3005p --path "../../target/package/psuctl-$version"
@@ -703,6 +705,7 @@ jobs:
         env:
           VERSION: ${{ needs.package.outputs.version }}
           RUSTFLAGS: ""
+          CARGO_BUILD_WARNINGS: warn
         run: |
           cargo add "psuctl@=$VERSION" --rename ka3005p
           cargo run
