@@ -1,0 +1,19 @@
+# Drop-in test: src/main.rs is a program written for upstream ka3005p 0.7.0
+# (crates.io), kept unchanged. A project moves from ka3005p to psuctl by one
+# line in its Cargo.toml, and its code stays as it is:
+#   ka3005p = { package = "psuctl", version = "0.8" }
+# CI adds the dependency that way, then builds and runs the program against
+#   1. the packaged crate:  cargo add psuctl --rename ka3005p --path <packaged crate>   (job crate-api)
+#   2. crates.io:           cargo add psuctl@=<version> --rename ka3005p   (after publishing, job crate-verify)
+# See .github/workflows/ci.yml. The old names are deprecated, so the build prints
+# deprecation warnings; that is intended. Not part of the published crate.
+[package]
+name = "dropin-test"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+anyhow = "1"

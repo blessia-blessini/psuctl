@@ -53,7 +53,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-SUBCOMMANDS = ("power", "status", "voltage", "current", "save", "load",
+SUBCOMMANDS = ("power", "status", "idn", "measure", "voltage", "current", "save", "load",
                "ocp", "ovp", "beep", "list", "interactive")
 
 # A port name that cannot exist, so opening it must fail cleanly.
@@ -261,17 +261,52 @@ def no_hw_python_checks(runner, detected_empty=None):
         assert code == 0, f"import failed: {err.strip()}"
         return f"from {out.strip()}"
 
-    def no_old_module():
-        # From 0.8.0 on the wheel has only the package psuctl, so it can be
-        # installed beside upstream's ka3005p without overwriting its module.
+    def old_import_name():
+        # Scripts written for 0.7.x and for upstream say "from ka3005p import
+        # PowerSupply": that still works, warns once, and gives the same class.
         code, out, err = run_python(
-            "import importlib.metadata as m\n"
-            "files = [str(f) for f in m.files('psuctl') or []]\n"
-            "assert files, 'no file list in the metadata of psuctl'\n"
-            "print(sorted({f.split('/')[0] for f in files}))\n"
-            "assert not [f for f in files if f.startswith('ka3005p')], files\n")
+            "import warnings\n"
+            "with warnings.catch_warnings(record=True) as seen:\n"
+            "    warnings.simplefilter('always')\n"
+            "    from ka3005p import PowerSupply\n"
+            "import psuctl\n"
+            "assert PowerSupply is psuctl.PowerSupply, 'not the same class'\n"
+            "mine = [w for w in seen if 'psuctl' in str(w.message)]\n"
+            "assert [w.category.__name__ for w in mine] == ['DeprecationWarning'], mine\n"
+            "# The warning must point at the importing line (here: this -c text).\n"
+            "assert mine[0].filename == '<string>', mine[0].filename\n")
         assert code == 0, err.strip()
-        return f"top-level entries {out.strip()}"
+        return "same class as psuctl.PowerSupply, DeprecationWarning"
+
+    def stubs_match():
+        # The type stubs (psuctl/__init__.pyi) must name exactly the public
+        # members of the class that the native module provides.
+        code, out, err = run_python(
+            "import ast, os, warnings, psuctl\n"
+            "with warnings.catch_warnings():\n"
+            "    warnings.simplefilter('ignore')\n"
+            "    import ka3005p\n"
+            "for package in (psuctl, ka3005p):\n"
+            "    for name in ('py.typed', '__init__.pyi'):\n"
+            "        path = os.path.join(os.path.dirname(package.__file__), name)\n"
+            "        assert os.path.isfile(path), f'{package.__name__}/{name} is missing'\n"
+            "folder = os.path.dirname(psuctl.__file__)\n"
+            "with open(os.path.join(folder, '__init__.pyi'), encoding='utf-8') as stub_file:\n"
+            "    tree = ast.parse(stub_file.read())\n"
+            "cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'PowerSupply')\n"
+            "stub = set()\n"
+            "for node in cls.body:\n"
+            "    if isinstance(node, ast.FunctionDef):\n"
+            "        stub.add(node.name)\n"
+            "    elif isinstance(node, ast.Assign):\n"
+            "        stub.update(t.id for t in node.targets)\n"
+            "stub = {n for n in stub if not n.startswith('_')}\n"
+            "real = {n for n in dir(psuctl.PowerSupply) if not n.startswith('_')}\n"
+            "assert stub == real, f'only in the stubs: {sorted(stub - real)}; "
+            "only in the module: {sorted(real - stub)}'\n"
+            "print(len(real))\n")
+        assert code == 0, err.strip()
+        return f"{out.strip()} public members"
 
     def lists():
         code, out, err = run_python(
@@ -313,7 +348,8 @@ def no_hw_python_checks(runner, detected_empty=None):
 
     runner.check("python: installed psuctl has the Cargo.toml version", distribution_version)
     runner.check("python: import psuctl (installed module)", imports)
-    runner.check("python: the wheel has no module ka3005p", no_old_module)
+    runner.check("python: the old import name ka3005p still works", old_import_name)
+    runner.check("python: the type stubs name the members of the module", stubs_match)
     runner.check("python: list_power_supplies() returns a list", lists)
     runner.check("python: missing port raises a catchable Exception", missing_port_raises_exception)
     if state["detected_empty"]:
@@ -426,10 +462,60 @@ def hw_checks(runner, cli, device, with_python):
         assert code == 0, err.strip()
         assert parse_status(out)["output"] == "Off", "output is on"
 
+    def identifies():
+        code, out, err = run_cli(cli, "-d", device, "idn")
+        assert code == 0, f"exit {code}, stderr {err.strip()!r}"
+        lines = out.splitlines()
+        assert len(lines) == 1 and lines[0].strip(), f"expected one line, got {len(lines)}"
+        # The answer holds the serial number: show only what stands before it.
+        return lines[0].split(" SN:")[0]
+
+    def measures():
+        shown = []
+        for quantity, digits in (("voltage", 2), ("current", 3)):
+            code, out, err = run_cli(cli, "-d", device, "measure", quantity)
+            assert code == 0, f"measure {quantity}: exit {code}, stderr {err.strip()!r}"
+            assert re.fullmatch(rf"\d+\.\d{{{digits}}}", out.strip()), \
+                f"measure {quantity}: not a plain number: {out!r}"
+            shown.append(out.strip())
+        return f"{shown[0]} V, {shown[1]} A"
+
+    def bad_memory_refused():
+        for command in ("save", "load"):
+            for memory in ("0", "6"):
+                code, out, err = run_cli(cli, "-d", device, command, memory)
+                assert code == 1, f"{command} {memory}: exit {code}"
+                assert "must be 1 to 5" in err, f"{command} {memory}: {err.strip()!r}"
+                assert_no_panic(out, err)
+
+    def python_single_values():
+        code, out, err = run_python(
+            "import sys\n"
+            "from psuctl import PowerSupply\n"
+            "ps = PowerSupply(sys.argv[1])\n"
+            "assert isinstance(ps.idn, str) and ps.idn, 'idn'\n"
+            "assert isinstance(ps.measured_voltage, float), 'measured_voltage'\n"
+            "assert isinstance(ps.measured_current, float), 'measured_current'\n"
+            "assert isinstance(ps.current, float), 'current'\n"
+            "assert isinstance(ps.beep, bool), 'beep'\n"
+            "assert ps.is_off() and not ps.is_on(), 'output state'\n"
+            "for call in (ps.save, ps.load):\n"
+            "    try:\n"
+            "        call(6)\n"
+            "    except Exception as e:\n"
+            "        assert 'must be 1 to 5' in str(e), str(e)\n"
+            "    else:\n"
+            "        sys.exit('memory 6 was accepted')\n", device)
+        assert code == 0, err.strip()
+
     runner.check("hw: setpoint round trip (output off)", setpoint_round_trip)
     runner.check("hw: setpoints restored, output still off", setpoints_restored)
+    runner.check("hw: idn prints one line", identifies)
+    runner.check("hw: measure voltage / current print a plain number", measures)
+    runner.check("hw: save / load refuse a memory outside 1 to 5", bad_memory_refused)
     if with_python:
         runner.check("hw python: PowerSupply(port).status and .voltage", python_reads)
+        runner.check("hw python: idn, measured values, flags, memory check", python_single_values)
 # hw_checks END ************************************************
 
 

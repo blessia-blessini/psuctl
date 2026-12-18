@@ -3,8 +3,9 @@ requires = ["maturin>=1.5,<2.0"]
 build-backend = "maturin"
 
 [project]
-# Distribution name and, from 0.8.0 on, import name (`import psuctl`); 0.7.x
-# kept upstream's import name ka3005p.
+# Distribution name and, from 0.8.0 on, import name (`import psuctl`). The
+# import name of 0.7.x and of upstream, ka3005p, works too (deprecated; back
+# since 0.8.1).
 name = "psuctl"
 requires-python = ">=3.8"
 description = "Python interface to control Korad, Tenma, RS, Velleman, Stamos, and other compatible power supplies via their serial interface."
@@ -42,6 +43,9 @@ dev = ["pytest", "maturin_import_hook"]
 manifest-path = "python-module/Cargo.toml"
 module-name = "psuctl.psuctl"
 python-source = "python"
+# The second package is the import name of 0.7.x: "import ka3005p" still works
+# (with a DeprecationWarning) and gives the same class.
+python-packages = ["ka3005p"]
 # maturin builds the Python module as a cdylib itself (cargo rustc --crate-type cdylib),
 # so Cargo.toml needs no "cdylib": that one made the lib and the bin both write
 # a .pdb of the same name on Windows (cargo "output filename collision" warning).

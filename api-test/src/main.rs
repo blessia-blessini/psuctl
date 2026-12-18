@@ -1,6 +1,13 @@
 // Uses every public item of psuctl, so a removed or changed item fails the
-// build. Runs without a power supply: what needs one is only type-checked.
-use psuctl::{Channel, Command, Flags, Lock, Mode, PowerSupply, Status, Switch};
+// build. Runs without a power supply: what needs a real one is only type-checked;
+// the commands themselves run on a data transport of our own (demo_fake_impl.rs),
+// which also proves that a user can add a transport without changing psuctl.
+use psuctl::{
+    Channel, Command, Flags, IPsuDataTransport, Lock, Mode, PowerSupply, Status, Switch,
+};
+
+mod demo_fake_impl;
+use demo_fake_impl::DemoFakeTransport;
 
 //**************************************************************
 // type_checked_only
@@ -23,6 +30,8 @@ fn type_checked_only(mut psu: PowerSupply) -> anyhow::Result<()> {
         (&flags.channel1, &flags.channel2, &flags.beep, &flags.lock, &flags.output);
     println!("{status}");
     let _: bool = psu.read_output_enable()?;
+    let _: Flags = psu.read_flags()?;
+    let _: String = psu.read_idn()?;
     let _: f32 = psu.read_set_voltage()? + psu.read_set_current()?;
     let _: f32 = psu.read_measured_voltage()? + psu.read_measured_current()?;
     let _: fn(Box<dyn psuctl::serialport::SerialPort>) -> anyhow::Result<PowerSupply> =
@@ -47,6 +56,38 @@ fn old_name_still_compiles(psu: psuctl::Ka3005p) -> PowerSupply {
 
 
 //**************************************************************
+// own_transport_works
+//**************************************************************
+/// A `PowerSupply` on our own implementation of `IPsuDataTransport`: every kind of call
+/// goes through it and comes back parsed.
+fn own_transport_works() -> anyhow::Result<()> {
+    let _: fn(Box<dyn IPsuDataTransport>) -> PowerSupply = PowerSupply::new_from_transport;
+    let mut psu = PowerSupply::new_from_transport(Box::new(DemoFakeTransport::default()));
+    psu.execute(Command::Voltage(12.5))?;
+    psu.execute(Command::Current(0.25))?;
+    assert_eq!(psu.read_set_voltage()?, 12.5);
+    assert_eq!(psu.read_set_current()?, 0.25);
+    assert_eq!(psu.read_measured_voltage()?, 12.5);
+    assert!(!psu.read_output_enable()?);
+    psu.execute(Command::Power(Switch::On))?;
+    let status = psu.status()?;
+    assert_eq!(status.flags.output, Switch::On);
+    assert_eq!(status.flags.channel1, Mode::Cv);
+    assert_eq!(status.set_voltage, 12.5);
+    assert_eq!(status.current, 0.25);
+    assert_eq!(psu.read_flags()?.output, Switch::On);
+    assert_eq!(psu.read_idn()?, "DEMO FAKE V0.0 SN:00000000");
+    // A memory outside 1 to 5 is refused by the library, before anything is transmitted.
+    assert!(psu.execute(Command::Save(6)).is_err());
+    assert!(psu.execute(Command::Load(0)).is_err());
+    psu.execute(Command::Save(5))?;
+    println!("own transport: {status}");
+    Ok(())
+}
+// own_transport_works END **************************************
+
+
+//**************************************************************
 // main
 //**************************************************************
 fn main() -> anyhow::Result<()> {
@@ -63,6 +104,9 @@ fn main() -> anyhow::Result<()> {
     if ports.is_empty() {
         assert!(psuctl::find_serial_port().is_err());
     }
+
+    // Commands on a data transport that is not part of psuctl
+    own_transport_works()?;
     println!("API test passed");
     Ok(())
 }

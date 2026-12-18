@@ -53,7 +53,8 @@ use `psuctl` in a terminal. For **macOS** and **Linux**, and to use psuctl from 
 
 Linux: the ready-built CLI files and Python packages (wheels, `.whl`) need the system C library
 glibc 2.35 or newer (Ubuntu 22.04, Debian 12 or newer; `ldd --version` prints yours), and no
-other library.
+other library. On an older system, build the CLI on that system instead: `cargo install psuctl` (Python: `pip` then
+builds the package from source by itself, which needs Rust; see [python/README.md](https://github.com/blessia-blessini/psuctl/blob/dev/python/README.md)).
 
 **Linux: permission for the serial port.** The supply appears as a serial device, usually
 `/dev/ttyACM0` (or `/dev/ttyUSB0` with a USB-RS232 adapter). Such devices belong to the group
@@ -85,7 +86,8 @@ If this tool works for you, please open an issue or a pull request to add your d
 First install psuctl (see [Installation](#installation) above; on Linux also its paragraph on the
 permission for the serial port). Connect the supply by USB (or by its RS-232 serial
 socket, through a USB-to-RS-232 adapter) and switch it on. Every command finds a USB-connected
-supply by itself if it has Korad's USB vendor id (0x0416; Korad and its clones). If yours is not
+supply by itself if it has Korad's USB vendor id (the number a USB device reports for its maker:
+0x0416; Korad and its clones). If yours is not
 found, or with several supplies, or with an RS-232 adapter, give the port with `-d <port>`
 (`--device`), **before** the command: `psuctl -d COM5 status`. `psuctl list --verbose` shows the
 port names, e.g. `COM5` on Windows, `/dev/ttyACM0` on Linux, `/dev/cu.usbmodem…` on macOS.
@@ -97,6 +99,8 @@ Usage: psuctl [OPTIONS] <COMMAND>
 Commands:
   power        Turns on or off the output of the power supply
   status       Return status information about the power supply
+  idn          Print what the supply says it is: maker, model, firmware, serial number (keep it out of public logs)
+  measure      Print one measured value as a plain number, for scripts
   voltage      Set the voltage of the output (setpoint)
   current      Set the current limit of the output (setpoint)
   save         Save the current panel settings to a memory (1 to 5)
@@ -124,10 +128,16 @@ in one of the supply's memories 1 to 5.
 psuctl list                    # supplies found by their USB vendor id, with port name (e.g. COM5) - see below
 psuctl list --verbose          # every serial port, also RS232 adapters
 psuctl status                  # measured and set values, mode, output state (example below)
+psuctl measure voltage         # only the measured voltage, as a plain number: 5.00 (and: measure current,
+                               #   0.500). Two calls are about 0.1 s apart, so their product is not an
+                               #   exact power reading under a changing load
+psuctl idn                     # what the supply says it is: maker, model, firmware and serial number
+                               #   (keep the serial number out of public logs and screenshots)
 psuctl voltage 5.0             # voltage setpoint, in volts
 psuctl current 0.5             # current limit, amperes
 psuctl save 1                  # store the panel settings in memory 1..5 (psuctl load 1: recall);
-                               #   seen on a KA3005P: storing switches the output off
+                               #   seen on a KA3005P: storing switches the output off. save and
+                               #   load refuse a number outside 1..5 and send nothing
 psuctl power on                # output on (and: power off)
 psuctl ovp on                  # over-voltage protection on/off: the supply switches its output
                                #   off when the voltage goes above its protection limit (ocp: the
@@ -199,9 +209,19 @@ fn main() -> anyhow::Result<()> {
 ```
 Library reference (API documentation): [docs.rs/psuctl](https://docs.rs/psuctl).
 
+From 0.8.1 on you can also give psuctl a data transport of your own — a simulated supply for your
+tests, a network bridge, another kind of port: implement the trait (Rust's word for an
+interface) `IPsuDataTransport`, which has one method, and pass it to
+`PowerSupply::new_from_transport`. The interface is the communication line only: the supply behind
+it must still understand the KA3005P commands. A complete example and the rules for the method:
+[ARCHITECTURE.md, section 2a](https://github.com/blessia-blessini/psuctl/blob/dev/ARCHITECTURE.md#2a-the-data-transport-interface);
+the same example is in the [library reference](https://docs.rs/psuctl) under `new_from_transport`.
+
 ## Interactive Mode
 `psuctl interactive` reads commands from its input, one per line, written as on the command line
-without `psuctl`, and sends each one to the supply as soon as its line arrives. Run it alone and
+without `psuctl`, and sends each one to the supply as soon as its line arrives. From 0.8.1 on the
+commands that read (`status`, `measure`, `idn`) work there too and print their answer at once.
+A line with `list` or `interactive` ends it with an error. Run it alone and
 type the commands; the end of the input finishes it (Linux, macOS: Ctrl+D; Windows: Ctrl+Z, then
 Enter). Or pipe the commands in:
 
@@ -223,23 +243,34 @@ python3 -u ramp.py -f 10 -t 20 -p 10 | psuctl interactive   # in the folder of r
 supply all at the end.)
 
 ## Moving from ka3005p
-From 0.8.0 on, the name is `psuctl` everywhere:
+From 0.8.0 on, the name is `psuctl` everywhere. Code written for `ka3005p` 0.7 keeps working
+(from 0.8.1 on without any change to it; the old names give a deprecation warning):
 
 | | Upstream `ka3005p` 0.7 and psuctl 0.7.x | psuctl 0.8 |
 | :--- | :--- | :--- |
 | Command line | `ka3005p status` | `psuctl status` — the commands and options are the same |
-| Rust | `use ka3005p::{Ka3005p, …}` | `psuctl = "0.8"` in your project's `Cargo.toml` (or `cargo add psuctl`), then `use psuctl::{PowerSupply, …}` — the old type name `Ka3005p` still compiles, with a deprecation warning |
+| Rust | `use ka3005p::{Ka3005p, …}` | `psuctl = "0.8"` in your project's `Cargo.toml` (or `cargo add psuctl`), then `use psuctl::{PowerSupply, …}` |
 | Python | `from ka3005p import PowerSupply` | `pip install psuctl`, then `from psuctl import PowerSupply` |
 
-In your scripts and code, replace `ka3005p` by `psuctl` (and, in Rust, `Ka3005p` by
-`PowerSupply`). The Python packages `psuctl` and upstream's `ka3005p` can now be installed side
-by side. Need the old names? psuctl 0.7.53 is the last drop-in replacement for `ka3005p` 0.7 (in
-`Cargo.toml`: `ka3005p = { package = "psuctl", version = "=0.7.53" }`; Python:
-`pip install psuctl==0.7.53`).
+**Without changing your code** (psuctl 0.8.1 or newer):
+
+- Rust: change only the dependency line in your `Cargo.toml` to
+  `ka3005p = { package = "psuctl", version = "0.8.1" }`. Your `use ka3005p::{Ka3005p, …}` lines
+  stay; the compiler warns that `Ka3005p` is now `PowerSupply`.
+- Python: `pip uninstall ka3005p`, then `pip install psuctl`. `from ka3005p import PowerSupply`
+  keeps working and warns that the module is now `psuctl`. Uninstall upstream's `ka3005p` package
+  first: both provide a module of that name, and the one installed last would win.
+- Command line: the command is `psuctl` only; in scripts, replace `ka3005p` by `psuctl` (the
+  subcommands and options are the same). psuctl 0.7.53 is the last version with a `ka3005p`
+  command.
+
+When you touch the code anyway, replace `ka3005p` by `psuctl` and, in Rust, `Ka3005p` by
+`PowerSupply`.
 
 ## Development
 Building psuctl from source, the Python bindings, the smoke tests, CI and releasing, and the
 third-party licence notices: [DEVELOPMENT.md](https://github.com/blessia-blessini/psuctl/blob/dev/DEVELOPMENT.md).
+How psuctl works inside (parts, the data transport interface, protocol, tests; with diagrams): [ARCHITECTURE.md](https://github.com/blessia-blessini/psuctl/blob/dev/ARCHITECTURE.md).
 
 ## License
 Licensed under either of

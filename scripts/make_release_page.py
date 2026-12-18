@@ -242,7 +242,8 @@ The wheels work with **{", ".join(py_versions)}** (`python --version`).
 
 **Coming from `ka3005p` or psuctl 0.7?** From 0.8.0 on the command is `psuctl` and the Python
 module is imported as `psuctl` (`from psuctl import PowerSupply`): in your scripts, replace
-`ka3005p` by `psuctl`. The commands and options are unchanged.
+`ka3005p` by `psuctl`. The commands and options are unchanged. Python scripts with
+`from ka3005p import PowerSupply` also run as they are (uninstall the package `ka3005p` first).
 
 ## 2. Install and use the CLI
 

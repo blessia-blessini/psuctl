@@ -29,18 +29,17 @@
 
 #![deny(warnings)]
 #![warn(missing_docs)]
-use anyhow::Context;
-use log::debug;
 use std::fmt;
-use std::io;
 use std::str;
-use std::time;
 
 #[doc(hidden)] // Users of the library shouldn't use this
 pub mod cli;
 pub use serialport;
+mod ifc_check;
+mod psu_data_transport;
 #[cfg(feature = "python_module")]
 pub mod py_module;
+pub use psu_data_transport::IPsuDataTransport;
 
 /// On / Off
 #[derive(Debug, PartialEq, Eq, Copy, Clone)]
@@ -69,6 +68,9 @@ impl std::convert::From<bool> for Switch {
         }
     }
 }
+
+/// The numbers of the memories that [`Command::Save`] and [`Command::Load`] accept.
+const MEMORY_IDS: std::ops::RangeInclusive<u32> = 1..=5;
 
 /// Commands supported by the power supply.
 #[derive(Debug)]
@@ -275,7 +277,7 @@ impl std::convert::From<Command> for String {
 
 /// The power supply. The main object of the library.
 pub struct PowerSupply {
-    serial: Box<dyn serialport::SerialPort>,
+    transport: Box<dyn IPsuDataTransport>,
 }
 
 /// The name of [`PowerSupply`] up to 0.7 (crate `ka3005p` and psuctl 0.7.x).
@@ -285,33 +287,82 @@ pub type Ka3005p = PowerSupply;
 impl PowerSupply {
     /// Create a power supply object from a serial port address.
     pub fn new(port_name: &str) -> anyhow::Result<Self> {
-        let serial = serialport::new(port_name, 9600)
-            .timeout(time::Duration::from_millis(60))
-            .parity(serialport::Parity::None)
-            .stop_bits(serialport::StopBits::One)
-            .open()?;
-
-        Ok(PowerSupply { serial })
+        Ok(Self::new_from_transport(
+            psu_data_transport::open_serial_ka3005p(port_name)?,
+        ))
     }
 
     /// A convenience function to use if your power supply happens to be picky with the settings.
     /// Note the library defaults have fairly large margins so this should be unnecessary.
     pub fn new_from_serial(serial: Box<dyn serialport::SerialPort>) -> anyhow::Result<Self> {
-        Ok(PowerSupply { serial })
+        Ok(Self::new_from_transport(
+            psu_data_transport::serial_ka3005p_from_serial(serial),
+        ))
+    }
+
+    /// Create a power supply object on your own data transport: anything that implements
+    /// [`IPsuDataTransport`] - a network bridge, another kind of port, a simulated supply for
+    /// tests or demos. The supply must understand the KA3005P commands.
+    ///
+    /// ```
+    /// use psuctl::{Command, IPsuDataTransport, PowerSupply};
+    ///
+    /// /// A simulated supply that remembers the voltage it was set to.
+    /// struct DemoFake {
+    ///     voltage: f32,
+    /// }
+    ///
+    /// impl IPsuDataTransport for DemoFake {
+    ///     fn exchange(&mut self, command: &str) -> anyhow::Result<Vec<u8>> {
+    ///         if let Some(value) = command.strip_prefix("VSET1:") {
+    ///             self.voltage = value.parse()?;
+    ///             return Ok(Vec::new()); // a command: no answer
+    ///         }
+    ///         match command {
+    ///             "VSET1?" => Ok(format!("{:05.2}", self.voltage).into_bytes()),
+    ///             _ => Ok(Vec::new()),
+    ///         }
+    ///     }
+    /// }
+    ///
+    /// let mut psu = PowerSupply::new_from_transport(Box::new(DemoFake { voltage: 0.0 }));
+    /// psu.execute(Command::Voltage(12.5)).unwrap();
+    /// assert_eq!(psu.read_set_voltage().unwrap(), 12.5);
+    /// ```
+    pub fn new_from_transport(transport: Box<dyn IPsuDataTransport>) -> Self {
+        PowerSupply { transport }
     }
 
     /// Execute a command on the power supply.
     /// Note that these supplies do not return anything on a command so the result only indicates if the serial transfer was successful.
     /// You will need to check that status to make sure the power supply is now in the state you expect.
     pub fn execute(&mut self, command: Command) -> anyhow::Result<()> {
+        if let Command::Save(id) | Command::Load(id) = command {
+            anyhow::ensure!(
+                MEMORY_IDS.contains(&id),
+                "The memory must be {} to {}, not {id}",
+                MEMORY_IDS.start(),
+                MEMORY_IDS.end()
+            );
+        }
         self.run_command(&String::from(command))?;
         Ok(())
+    }
+
+    /// Read what the power supply says it is: maker, model, firmware version and serial number
+    /// in one line, e.g. `KORAD KA3005P V6.1 SN:12345678`. As it holds the serial number, do not
+    /// put it into public logs or screenshots.
+    pub fn read_idn(&mut self) -> anyhow::Result<String> {
+        let idn = Self::printable_ascii(self.run_command_response("*IDN?")?);
+        let idn = idn.trim();
+        anyhow::ensure!(!idn.is_empty(), "PSU did not respond with data");
+        Ok(idn.to_string())
     }
 
     /// Retrieve status information from the power supply
     /// Returns a struct containing all the information about the power supply
     pub fn status(&mut self) -> anyhow::Result<Status> {
-        let flags: Flags = self.run_command_response("STATUS?")?[0].into();
+        let flags = self.read_flags()?;
         let voltage = Self::printable_ascii(self.run_command_response("VOUT1?")?).parse()?;
         let current = Self::printable_ascii(self.run_command_response("IOUT1?")?).parse()?;
         let set_voltage = Self::printable_ascii(self.run_command_response("VSET1?")?).parse()?;
@@ -325,10 +376,15 @@ impl PowerSupply {
         })
     }
 
-    /// Read the output enable status from the power supply
+    /// Read the flags (mode, beep, lock, output) from the power supply: one query, where
+    /// [`status`](Self::status) needs five.
+    pub fn read_flags(&mut self) -> anyhow::Result<Flags> {
+        Ok(self.run_command_response("STATUS?")?[0].into())
+    }
+
+    /// Read the output enable status from the power supply (one query)
     pub fn read_output_enable(&mut self) -> anyhow::Result<bool> {
-        let status = self.status()?;
-        Ok(status.flags.output.into())
+        Ok(self.read_flags()?.output.into())
     }
 
     /// Read the set voltage from the power supply
@@ -373,258 +429,9 @@ impl PowerSupply {
     }
 
     fn run_command(&mut self, command: &str) -> anyhow::Result<Vec<u8>> {
-        let bytes = command.as_bytes();
-        debug!("Sending command: {}", command);
-        if self.serial.write(bytes)? != bytes.len() {
-            return Err(anyhow::anyhow!("Could not write command"));
-        }
-        self.serial.flush()?;
-        let mut result: Vec<u8> = Vec::new();
-        let mut is_done = false;
-        while !is_done {
-            let mut serial_buf: Vec<u8> = vec![0; 512];
-            match self.serial.read(serial_buf.as_mut_slice()) {
-                Ok(count) => {
-                    result.extend(serial_buf.drain(..count));
-                }
-                Err(ref e) if e.kind() == io::ErrorKind::TimedOut => {
-                    is_done = true;
-                }
-                Err(e) => {
-                    return Err(e).with_context(|| "could not retrieve response from power supply")
-                }
-            };
-        }
-        debug!(
-            "Received response, raw: {:?}, as string: {})",
-            result,
-            String::from_utf8_lossy(&result)
-        );
-        Ok(result)
+        self.transport.exchange(command)
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_channel1_status() {
-        assert_eq!(Mode::Cc, Flags::new(0).channel1);
-        assert_eq!(Mode::Cv, Flags::new(1).channel1);
-    }
-
-    #[test]
-    fn test_channel2_status() {
-        assert_eq!(Mode::Cc, Flags::new(0).channel2);
-        assert_eq!(Mode::Cv, Flags::new(2).channel2);
-    }
-
-    #[test]
-    fn test_beep_status() {
-        assert_eq!(Switch::Off, Flags::new(0).beep);
-        assert_eq!(Switch::On, Flags::new(16).beep);
-    }
-
-    #[test]
-    fn test_lock_status() {
-        assert_eq!(Lock::Unlocked, Flags::new(0).lock);
-        assert_eq!(Lock::Locked, Flags::new(32).lock);
-    }
-
-    #[test]
-    fn test_output_status() {
-        assert_eq!(Switch::Off, Flags::new(0).output);
-        assert_eq!(Switch::On, Flags::new(64).output);
-    }
-
-    #[test]
-    fn test_output_vset() {
-        // PSU is picky on the number of decimal places.
-        assert_eq!(
-            String::from(Command::Voltage(3.123)),
-            "VSET1:3.12".to_string()
-        );
-        assert_eq!(
-            String::from(Command::Voltage(1.500)),
-            "VSET1:1.50".to_string()
-        );
-        assert_eq!(
-            String::from(Command::Voltage(4.999)),
-            "VSET1:5.00".to_string()
-        );
-        assert_eq!(
-            String::from(Command::Voltage(4.0)),
-            "VSET1:4.00".to_string()
-        );
-    }
-
-    #[test]
-    fn test_output_iset() {
-        // PSU is picky on the number of decimal places.
-        assert_eq!(
-            String::from(Command::Current(3.123)),
-            "ISET1:3.123".to_string()
-        );
-        assert_eq!(
-            String::from(Command::Current(1.500)),
-            "ISET1:1.500".to_string()
-        );
-        assert_eq!(
-            String::from(Command::Current(4.99999)),
-            "ISET1:5.000".to_string()
-        );
-        assert_eq!(
-            String::from(Command::Current(4.0)),
-            "ISET1:4.000".to_string()
-        );
-    }
-
-    //**************************************************************
-    // FakePort
-    //**************************************************************
-    /// Serial port stand-in: accepts at most `max_write` bytes per write() call,
-    /// records them in `written`, and answers every read with a timeout (no reply).
-    struct FakePort {
-        max_write: usize,
-        written: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
-    }
-
-    impl io::Write for FakePort {
-        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-            let n = buf.len().min(self.max_write);
-            self.written.lock().unwrap().extend_from_slice(&buf[..n]);
-            Ok(n)
-        }
-        fn flush(&mut self) -> io::Result<()> {
-            Ok(())
-        }
-    }
-
-    impl io::Read for FakePort {
-        fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
-            Err(io::ErrorKind::TimedOut.into())
-        }
-    }
-
-    impl serialport::SerialPort for FakePort {
-        fn name(&self) -> Option<String> {
-            None
-        }
-        fn baud_rate(&self) -> serialport::Result<u32> {
-            Ok(9600)
-        }
-        fn data_bits(&self) -> serialport::Result<serialport::DataBits> {
-            Ok(serialport::DataBits::Eight)
-        }
-        fn flow_control(&self) -> serialport::Result<serialport::FlowControl> {
-            Ok(serialport::FlowControl::None)
-        }
-        fn parity(&self) -> serialport::Result<serialport::Parity> {
-            Ok(serialport::Parity::None)
-        }
-        fn stop_bits(&self) -> serialport::Result<serialport::StopBits> {
-            Ok(serialport::StopBits::One)
-        }
-        fn timeout(&self) -> time::Duration {
-            time::Duration::from_millis(60)
-        }
-        fn set_baud_rate(&mut self, _: u32) -> serialport::Result<()> {
-            Ok(())
-        }
-        fn set_data_bits(&mut self, _: serialport::DataBits) -> serialport::Result<()> {
-            Ok(())
-        }
-        fn set_flow_control(&mut self, _: serialport::FlowControl) -> serialport::Result<()> {
-            Ok(())
-        }
-        fn set_parity(&mut self, _: serialport::Parity) -> serialport::Result<()> {
-            Ok(())
-        }
-        fn set_stop_bits(&mut self, _: serialport::StopBits) -> serialport::Result<()> {
-            Ok(())
-        }
-        fn set_timeout(&mut self, _: time::Duration) -> serialport::Result<()> {
-            Ok(())
-        }
-        fn write_request_to_send(&mut self, _: bool) -> serialport::Result<()> {
-            Ok(())
-        }
-        fn write_data_terminal_ready(&mut self, _: bool) -> serialport::Result<()> {
-            Ok(())
-        }
-        fn read_clear_to_send(&mut self) -> serialport::Result<bool> {
-            Ok(false)
-        }
-        fn read_data_set_ready(&mut self) -> serialport::Result<bool> {
-            Ok(false)
-        }
-        fn read_ring_indicator(&mut self) -> serialport::Result<bool> {
-            Ok(false)
-        }
-        fn read_carrier_detect(&mut self) -> serialport::Result<bool> {
-            Ok(false)
-        }
-        fn bytes_to_read(&self) -> serialport::Result<u32> {
-            Ok(0)
-        }
-        fn bytes_to_write(&self) -> serialport::Result<u32> {
-            Ok(0)
-        }
-        fn clear(&self, _: serialport::ClearBuffer) -> serialport::Result<()> {
-            Ok(())
-        }
-        fn try_clone(&self) -> serialport::Result<Box<dyn serialport::SerialPort>> {
-            Err(serialport::Error::new(
-                serialport::ErrorKind::Unknown,
-                "FakePort cannot be cloned",
-            ))
-        }
-        fn set_break(&self) -> serialport::Result<()> {
-            Ok(())
-        }
-        fn clear_break(&self) -> serialport::Result<()> {
-            Ok(())
-        }
-    }
-    // FakePort END ************************************************
-
-    fn fake_supply(max_write: usize) -> (PowerSupply, std::sync::Arc<std::sync::Mutex<Vec<u8>>>) {
-        let written = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-        let port = FakePort {
-            max_write,
-            written: written.clone(),
-        };
-        (
-            PowerSupply::new_from_serial(Box::new(port)).unwrap(),
-            written,
-        )
-    }
-
-    #[test]
-    #[allow(deprecated)]
-    fn test_old_name_ka3005p_still_works() {
-        // Code written for 0.7 (`Ka3005p`) compiles, with a deprecation warning.
-        let port = FakePort {
-            max_write: usize::MAX,
-            written: std::sync::Arc::new(std::sync::Mutex::new(Vec::new())),
-        };
-        let supply: Ka3005p = Ka3005p::new_from_serial(Box::new(port)).unwrap();
-        let _same_type: PowerSupply = supply;
-    }
-
-    #[test]
-    fn test_short_write_is_an_error() {
-        // A port that takes only 2 bytes of "VSET1:5.00": error, and the rest is not sent later.
-        let (mut supply, written) = fake_supply(2);
-        assert!(supply.execute(Command::Voltage(5.0)).is_err());
-        assert_eq!(written.lock().unwrap().as_slice(), b"VS");
-    }
-
-    #[test]
-    fn test_port_accepting_nothing_is_an_error() {
-        let (mut supply, written) = fake_supply(0);
-        assert!(supply.execute(Command::Voltage(5.0)).is_err());
-        assert!(written.lock().unwrap().is_empty());
-    }
-}
+mod tests;

@@ -37,35 +37,55 @@ fn main() -> ::anyhow::Result<(), anyhow::Error> {
     };
     let mut serial = opened.map_err(|err| with_permission_hint(err, wants_bold()))?;
 
+    let mut out = std::io::stdout();
     match args.command {
-        psuctl::cli::Command::Status => {
-            println!("{}", serial.status()?);
-        }
         psuctl::cli::Command::Interactive => {
             for line in std::io::BufReader::new(std::io::stdin()).lines() {
                 let normalized = String::from(line?.trim());
                 let mut argv: Vec<&str> = normalized.split(' ').collect();
                 argv.insert(0, NAME);
                 let arguments = parse_from(argv)?;
-                serial.execute(
-                    arguments
-                        .command
-                        .try_into()
-                        .with_context(|| "unsupported command conversion")?,
-                )?;
+                run_one(&mut serial, arguments.command, &mut out)?;
             }
         }
-        _ => {
-            serial.execute(
-                args.command
-                    .try_into()
-                    .with_context(|| "unsupported command conversion")?,
-            )?;
-        }
+        command => run_one(&mut serial, command, &mut out)?,
     };
     exit(0);
 }
 // main END *****************************************************
+
+//**************************************************************
+// run_one
+//**************************************************************
+/// Run one subcommand on the supply: a reading is printed to `out`, a setting is sent.
+/// `list` and `interactive` are handled by `main` and are an error here.
+fn run_one(
+    supply: &mut psuctl::PowerSupply,
+    command: psuctl::cli::Command,
+    out: &mut impl std::io::Write,
+) -> anyhow::Result<()> {
+    use psuctl::cli::{Command, Quantity};
+    match command {
+        Command::Status => writeln!(out, "{}", supply.status()?)?,
+        Command::Idn => writeln!(out, "{}", supply.read_idn()?)?,
+        // As many decimals as the supply sends: 10 mV and 1 mA.
+        Command::Measure {
+            quantity: Quantity::Voltage,
+        } => writeln!(out, "{:.2}", supply.read_measured_voltage()?)?,
+        Command::Measure {
+            quantity: Quantity::Current,
+        } => writeln!(out, "{:.3}", supply.read_measured_current()?)?,
+        setting => supply.execute(
+            setting
+                .try_into()
+                .with_context(|| "unsupported command conversion")?,
+        )?,
+    }
+    // A reading must reach a pipe at once, also in interactive mode.
+    out.flush()?;
+    Ok(())
+}
+// run_one END **************************************************
 
 /// The command name that --help and --version show, whatever the file is called.
 const NAME: &str = "psuctl";
@@ -161,6 +181,109 @@ fn bold_allowed(is_terminal: bool, term: Option<&str>, no_color: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::VecDeque;
+    use std::sync::{Arc, Mutex};
+
+    //**************************************************************
+    // ScriptedTransport
+    //**************************************************************
+    /// A data transport of the CLI's own (as any user of the library can write one): it expects
+    /// the texts of `script` in order, answers each with its bytes, and notes what it received.
+    struct ScriptedTransport {
+        script: VecDeque<(&'static str, &'static [u8])>,
+        sent: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl psuctl::IPsuDataTransport for ScriptedTransport {
+        fn exchange(&mut self, command: &str) -> anyhow::Result<Vec<u8>> {
+            let (expected, answer) = self.script.pop_front().expect("no further text expected");
+            assert_eq!(command, expected);
+            self.sent.lock().unwrap().push(command.to_string());
+            Ok(answer.to_vec())
+        }
+    }
+    // ScriptedTransport END ***************************************
+
+    /// Run the CLI line `line` (without the program name) on a supply that plays `script`;
+    /// returns what was printed and what was sent.
+    fn run_line(
+        line: &str,
+        script: &[(&'static str, &'static [u8])],
+    ) -> anyhow::Result<(String, Vec<String>)> {
+        let sent = Arc::new(Mutex::new(Vec::new()));
+        let transport = ScriptedTransport {
+            script: script.iter().copied().collect(),
+            sent: sent.clone(),
+        };
+        let mut supply = psuctl::PowerSupply::new_from_transport(Box::new(transport));
+        let mut argv: Vec<&str> = line.split(' ').collect();
+        argv.insert(0, NAME);
+        let mut out = Vec::new();
+        run_one(&mut supply, parse_from(argv)?.command, &mut out)?;
+        let sent = sent.lock().unwrap().clone();
+        Ok((String::from_utf8(out)?, sent))
+    }
+
+    #[test]
+    fn idn_prints_the_answer_in_one_line() {
+        let (out, sent) =
+            run_line("idn", &[("*IDN?", b"KORAD KA3005P V6.1 SN:00000000\x00")]).unwrap();
+        assert_eq!(out, "KORAD KA3005P V6.1 SN:00000000\n");
+        assert_eq!(sent, ["*IDN?"]);
+    }
+
+    #[test]
+    fn status_prints_one_line_from_five_queries() {
+        let script: [(&str, &[u8]); 5] = [
+            ("STATUS?", b"\x41"),
+            ("VOUT1?", b"05.00"),
+            ("IOUT1?", b"0.100"),
+            ("VSET1?", b"05.00"),
+            ("ISET1?", b"0.500"),
+        ];
+        let (out, sent) = run_line("status", &script).unwrap();
+        assert_eq!(
+            out,
+            "Voltage:  5.00 ( 5.00), Current: 0.100 (0.500), CH1: Cv, CH2: Cc Lock: Unlocked, Beep: Off, Output: On\n"
+        );
+        assert_eq!(sent.len(), 5);
+    }
+
+    #[test]
+    fn measure_prints_only_the_number_and_sends_one_query() {
+        let (out, sent) = run_line("measure voltage", &[("VOUT1?", b"05.00")]).unwrap();
+        assert_eq!(out, "5.00\n");
+        assert_eq!(sent, ["VOUT1?"]);
+        let (out, sent) = run_line("measure current", &[("IOUT1?", b"0.123")]).unwrap();
+        assert_eq!(out, "0.123\n");
+        assert_eq!(sent, ["IOUT1?"]);
+    }
+
+    #[test]
+    fn a_setting_is_sent_and_prints_nothing() {
+        let (out, sent) = run_line("voltage 12.5", &[("VSET1:12.50", b"")]).unwrap();
+        assert_eq!(out, "");
+        assert_eq!(sent, ["VSET1:12.50"]);
+        let (_, sent) = run_line("save 5", &[("SAV5", b"")]).unwrap();
+        assert_eq!(sent, ["SAV5"]);
+    }
+
+    #[test]
+    fn a_memory_outside_1_to_5_is_refused_and_nothing_is_sent() {
+        for line in ["save 0", "save 6", "load 0", "load 6"] {
+            let err = run_line(line, &[]).unwrap_err();
+            assert!(
+                format!("{err:#}").contains("must be 1 to 5"),
+                "{line}: {err:#}"
+            );
+        }
+    }
+
+    #[test]
+    fn list_and_interactive_are_no_single_command() {
+        assert!(run_line("list", &[]).is_err());
+        assert!(run_line("interactive", &[]).is_err());
+    }
 
     fn permission_denied() -> anyhow::Error {
         serialport::Error::new(

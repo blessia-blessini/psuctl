@@ -11,6 +11,13 @@ pub enum Command {
     },
     /// Return status information about the power supply
     Status,
+    /// Print what the supply says it is: maker, model, firmware, serial number (keep it out of public logs)
+    Idn,
+    /// Print one measured value as a plain number, for scripts
+    Measure {
+        #[clap(help = "voltage (volts) or current (amperes)")]
+        quantity: Quantity,
+    },
     /// Set the voltage of the output (setpoint)
     Voltage {
         #[clap(help = "volts")]
@@ -56,6 +63,15 @@ pub enum Command {
     Interactive,
 }
 
+/// What `measure` reads.
+#[derive(Copy, Clone, PartialEq, clap::ValueEnum)]
+pub enum Quantity {
+    /// The measured output voltage, in volts
+    Voltage,
+    /// The measured output current, in amperes
+    Current,
+}
+
 impl std::convert::TryInto<crate::Command> for Command {
     type Error = anyhow::Error;
     fn try_into(self) -> anyhow::Result<crate::Command, Self::Error> {
@@ -90,3 +106,7 @@ pub struct Psuctl {
     #[clap(short, long)]
     pub device: Option<String>,
 }
+
+/// The name of [`Psuctl`] up to 0.7.
+#[deprecated(since = "0.8.1", note = "the argument model is now called `Psuctl`")]
+pub type Ka3005p = Psuctl;

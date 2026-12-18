@@ -1,5 +1,5 @@
 //! doc
-use crate::{find_serial_port, list_serial_ports, Command, Status, Switch};
+use crate::{find_serial_port, list_serial_ports, Command, Flags, Status, Switch};
 use anyhow::Error;
 use pyo3::exceptions::PyException;
 use pyo3::prelude::*;
@@ -68,6 +68,11 @@ impl PowerSupply {
     fn _status(&mut self) -> PyResult<Status> {
         Ok(self.inner.status().map_err(Into::<SupplyError>::into)?)
     }
+
+    /// Get the flags of the power supply (one query instead of the five of the status).
+    fn _flags(&mut self) -> PyResult<Flags> {
+        Ok(self.inner.read_flags().map_err(Into::<SupplyError>::into)?)
+    }
 }
 
 #[pymethods]
@@ -118,11 +123,13 @@ impl PowerSupply {
             .map_err(Into::<SupplyError>::into)?)
     }
 
-    /// Get the output current setting of the power supply.
+    /// Get the measured output current of the power supply, in amperes (not the setpoint).
     #[getter]
     fn get_current(&mut self) -> PyResult<f32> {
-        let status = self._status()?;
-        Ok(status.current)
+        Ok(self
+            .inner
+            .read_measured_current()
+            .map_err(Into::<SupplyError>::into)?)
     }
 
     /// Set the output current of the power supply.
@@ -134,11 +141,13 @@ impl PowerSupply {
         self._execute(command)
     }
 
-    /// Get the output voltage setting of the power supply.
+    /// Get the measured output voltage of the power supply, in volts (not the setpoint).
     #[getter]
     fn get_voltage(&mut self) -> PyResult<f32> {
-        let status = self._status()?;
-        Ok(status.voltage)
+        Ok(self
+            .inner
+            .read_measured_voltage()
+            .map_err(Into::<SupplyError>::into)?)
     }
 
     /// Set the output voltage of the power supply.
@@ -149,6 +158,25 @@ impl PowerSupply {
     fn set_voltage(&mut self, v: f32) -> PyResult<()> {
         let command = Command::Voltage(v);
         self._execute(command)
+    }
+
+    /// Get the measured output voltage of the power supply, in volts (the same as `voltage`).
+    #[getter]
+    fn get_measured_voltage(&mut self) -> PyResult<f32> {
+        self.get_voltage()
+    }
+
+    /// Get the measured output current of the power supply, in amperes (the same as `current`).
+    #[getter]
+    fn get_measured_current(&mut self) -> PyResult<f32> {
+        self.get_current()
+    }
+
+    /// What the power supply says it is: maker, model, firmware version and serial number in
+    /// one line. It holds the serial number: keep it out of public logs.
+    #[getter]
+    fn get_idn(&mut self) -> PyResult<String> {
+        Ok(self.inner.read_idn().map_err(Into::<SupplyError>::into)?)
     }
 
     /// Get the status information of the power supply.
@@ -172,14 +200,12 @@ impl PowerSupply {
 
     /// Get the power supply's off/on state.
     fn is_off(&mut self) -> PyResult<bool> {
-        let status = self._status()?;
-        Ok(!Into::<bool>::into(status.flags.output))
+        Ok(!Into::<bool>::into(self._flags()?.output))
     }
 
     /// Get the power supply's on/off state.
     fn is_on(&mut self) -> PyResult<bool> {
-        let status = self._status()?;
-        Ok(status.flags.output.into())
+        Ok(self._flags()?.output.into())
     }
 
     /// Is beeping enabled.
@@ -188,8 +214,7 @@ impl PowerSupply {
     ///     `True` if beeping is enabled, otherwise `False`.
     #[getter]
     fn get_beep(&mut self) -> PyResult<bool> {
-        let status = self._status()?;
-        Ok(status.flags.beep.into())
+        Ok(self._flags()?.beep.into())
     }
 
     /// Set the beep state of the power supply.
@@ -211,7 +236,7 @@ impl PowerSupply {
     /// Load stored settings/configuration to the power supply.
     ///
     /// Args:
-    ///     id: Memory slot to load from (M: -5).
+    ///     id: Memory slot to load from (M: 1-5).
     fn load(&mut self, id: u32) -> PyResult<()> {
         let command = Command::Load(id);
         self._execute(command)

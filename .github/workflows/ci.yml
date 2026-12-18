@@ -450,6 +450,18 @@ jobs:
           cargo run
           if grep -q 'name = "libudev' Cargo.lock; then echo "::error::psuctl pulls in libudev"; exit 1; fi
 
+      # A program written for upstream ka3005p 0.7.0, unchanged: only the dependency
+      # line renames psuctl to ka3005p. Deprecation warnings are expected, so the
+      # toolchain action's "-D warnings" is switched off for this step.
+      - name: Drop-in test against the packaged psuctl (code written for ka3005p 0.7.0)
+        working-directory: api-test/dropin-0.7.0
+        env:
+          RUSTFLAGS: ""
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' ../../Cargo.toml | head -n 1)
+          cargo add psuctl --rename ka3005p --path "../../target/package/psuctl-$version"
+          cargo run
+
   package:
     name: package + download page
     # sdist and crate-api too: on a tag this job makes the public GitHub Release,
@@ -684,6 +696,15 @@ jobs:
             echo "psuctl $VERSION not in the index yet, retry $i/10 in 30 s"; sleep 30
           done
           grep -q '^psuctl = ' Cargo.toml || { echo "::error::psuctl $VERSION not found on crates.io"; exit 1; }
+          cargo run
+
+      - name: Drop-in test against psuctl from crates.io (code written for ka3005p 0.7.0)
+        working-directory: api-test/dropin-0.7.0
+        env:
+          VERSION: ${{ needs.package.outputs.version }}
+          RUSTFLAGS: ""
+        run: |
+          cargo add "psuctl@=$VERSION" --rename ka3005p
           cargo run
 
   # ---- PyPI (last: after crates.io, so both registries stay in step) ---
