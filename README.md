@@ -99,7 +99,7 @@ Usage: psuctl [OPTIONS] <COMMAND>
 Commands:
   power        Turns on or off the output of the power supply
   status       Return status information about the power supply
-  idn          Print what the supply says it is: maker, model, firmware, serial number (keep it out of public logs)
+  idn          Print maker, model, firmware and serial number (keep it out of public logs)
   measure      Print one measured value as a plain number, for scripts
   voltage      Set the voltage of the output (setpoint)
   current      Set the current limit of the output (setpoint)

@@ -11,7 +11,7 @@ pub enum Command {
     },
     /// Return status information about the power supply
     Status,
-    /// Print what the supply says it is: maker, model, firmware, serial number (keep it out of public logs)
+    /// Print maker, model, firmware and serial number (keep it out of public logs)
     Idn,
     /// Print one measured value as a plain number, for scripts
     Measure {
