@@ -66,7 +66,7 @@ fn run_one(
 ) -> anyhow::Result<()> {
     use psuctl::cli::{Command, Quantity};
     match command {
-        Command::Status => writeln!(out, "{}", supply.status()?)?,
+        Command::Status => writeln!(out, "{}", supply.status_report()?)?,
         Command::Idn => writeln!(out, "{}", supply.read_idn()?)?,
         // As many decimals as the supply sends: 10 mV and 1 mA.
         Command::Measure {
@@ -233,8 +233,9 @@ mod tests {
     }
 
     #[test]
-    fn status_prints_one_line_from_five_queries() {
-        let script: [(&str, &[u8]); 5] = [
+    fn status_prints_one_line_for_a_supply_with_one_channel() {
+        let script: [(&str, &[u8]); 6] = [
+            ("*IDN?", b"KORAD KA3005P V6.1 SN:00000000"),
             ("STATUS?", b"\x41"),
             ("VOUT1?", b"05.00"),
             ("IOUT1?", b"0.100"),
@@ -244,9 +245,34 @@ mod tests {
         let (out, sent) = run_line("status", &script).unwrap();
         assert_eq!(
             out,
-            "Voltage:  5.00 ( 5.00), Current: 0.100 (0.500), CH1: Cv, CH2: Cc Lock: Unlocked, Beep: Off, Output: On\n"
+            "Voltage:  5.00 ( 5.00), Current: 0.100 (0.500), CH1: Cv, Beep: Off, Output: On, OCP: Off, OVP: Off\n"
         );
-        assert_eq!(sent.len(), 5);
+        assert_eq!(sent.len(), 6);
+    }
+
+    #[test]
+    fn status_prints_a_second_line_for_a_supply_with_two_channels() {
+        // Simulated: no such supply was at hand. Flags 0x61: channel 1 CV, channel 2 CC,
+        // over current protection on, output on.
+        let script: [(&str, &[u8]); 10] = [
+            ("*IDN?", b"KORAD KA3305P V5.5 SN:00000000"),
+            ("STATUS?", b"\x61"),
+            ("VOUT1?", b"05.00"),
+            ("IOUT1?", b"0.100"),
+            ("VSET1?", b"05.00"),
+            ("ISET1?", b"0.500"),
+            ("VOUT2?", b"11.90"),
+            ("IOUT2?", b"1.000"),
+            ("VSET2?", b"12.00"),
+            ("ISET2?", b"1.000"),
+        ];
+        let (out, sent) = run_line("status", &script).unwrap();
+        assert_eq!(
+            out,
+            "Voltage:  5.00 ( 5.00), Current: 0.100 (0.500), CH1: Cv, Beep: Off, Output: On, OCP: On, OVP: Off\n\
+             Voltage: 11.90 (12.00), Current: 1.000 (1.000), CH2: Cc\n"
+        );
+        assert_eq!(sent.len(), 10);
     }
 
     #[test]

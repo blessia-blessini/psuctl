@@ -16,7 +16,8 @@ open-source software) and *ScanCode* are licence scanners. *Licence gate*: the c
 when a licence is not allowed. *Legattice* is a separate open-source project by the same
 maintainer: CI and FOSS-scan commands (scan, notices, licence gate, MSIX package) that psuctl's
 workflows call. *Artifact*: a file that a workflow run keeps for download. In Rust, a *crate* is
-a package, a *workspace* several crates built together, and a *feature* an optional part of a
+one library or one program (a *package*, the thing that is published, holds one or more), a
+*workspace* several packages built together, and a *feature* an optional part of a
 crate switched on at build time; *Cargo.toml* names a crate's version and dependencies, and
 *Cargo.lock* is the file in which Cargo records the exact version of every dependency; *pyo3* is the library that connects Rust and Python.
 
@@ -64,7 +65,7 @@ against a built CLI and, with `--python`, the installed Python module.
 
 **Without hardware** — what CI runs: version, help, `list`, exit code 2 on bad usage,
 exit code 1 and no panic for a missing device; with `--python` also import,
-`list_power_supplies()`, a catchable `Exception` for a missing device, the old import name
+`list_power_supplies()`, a `PsuError` (catchable as `Exception`) for a missing device, the old import name
 `ka3005p`, and that the type information (`.pyi`) names exactly the members of the module.
 
 With `--python`, run it with the Python into which the module was installed (the activated
@@ -158,7 +159,7 @@ cancelled by a newer push.
 
 ```bash
 git switch dev && git pull      # the tag must point at dev with the notices pull request merged
-git tag v0.8.1 && git push origin v0.8.1
+git tag v0.8.2 && git push origin v0.8.2
 ```
 
 A version on crates.io or PyPI can never be replaced: a mistake needs a new version.

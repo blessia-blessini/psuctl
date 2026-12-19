@@ -2,6 +2,6 @@
 # psuctl.psuctl (python-source = "python" in pyproject.toml). It must be
 # imported relatively: "from psuctl import ..." would import this very
 # package again and fail with a circular import.
-from .psuctl import PowerSupply
+from .psuctl import Mode, PowerSupply, PsuError
 
-__all__ = ["PowerSupply"]
+__all__ = ["Mode", "PowerSupply", "PsuError"]

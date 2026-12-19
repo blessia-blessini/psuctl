@@ -23,7 +23,7 @@ Two modes:
   version from Cargo.toml, lists its subcommands, lists serial ports, rejects bad
   usage with exit code 2 and reports a missing device with exit code 1 - without
   a panic. With --python, the installed module imports, lists power supplies and
-  raises a catchable Exception for a missing device.
+  raises a PsuError (an Exception) for a missing device.
 
 * With hardware (--device PORT): additionally reads the status of the supply on
   PORT, changes the voltage and current *setpoints* and restores them. The
@@ -63,7 +63,7 @@ MISSING_PORT = "PSUCTL-NO-SUCH-PORT" if os.name == "nt" else "/dev/psuctl-no-suc
 PANIC_MARKERS = ("panicked", "Well, this is embarrassing")
 
 # Status line as printed by `impl Display for Status` in src/lib.rs, e.g.
-# "Voltage:  0.00 ( 2.55), Current: 0.000 (2.000), CH1: Cc, CH2: Cv Lock: Unlocked, Beep: On, Output: Off"
+# "Voltage:  0.00 ( 2.55), Current: 0.000 (2.000), CH1: OutputOFF, Beep: On, Output: Off, OCP: Off, OVP: Off"
 STATUS_RE = re.compile(
     r"Voltage:\s*(?P<v>[\d.]+)\s*\(\s*(?P<v_set>[\d.]+)\),\s*"
     r"Current:\s*(?P<i>[\d.]+)\s*\(\s*(?P<i_set>[\d.]+)\).*"
@@ -280,7 +280,7 @@ def no_hw_python_checks(runner, detected_empty=None):
 
     def stubs_match():
         # The type stubs (psuctl/__init__.pyi) must name exactly the public
-        # members of the class that the native module provides.
+        # names of the module, and the public members of each of its classes.
         code, out, err = run_python(
             "import ast, os, warnings, psuctl\n"
             "with warnings.catch_warnings():\n"
@@ -293,20 +293,41 @@ def no_hw_python_checks(runner, detected_empty=None):
             "folder = os.path.dirname(psuctl.__file__)\n"
             "with open(os.path.join(folder, '__init__.pyi'), encoding='utf-8') as stub_file:\n"
             "    tree = ast.parse(stub_file.read())\n"
-            "cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'PowerSupply')\n"
-            "stub = set()\n"
-            "for node in cls.body:\n"
-            "    if isinstance(node, ast.FunctionDef):\n"
-            "        stub.add(node.name)\n"
-            "    elif isinstance(node, ast.Assign):\n"
-            "        stub.update(t.id for t in node.targets)\n"
-            "stub = {n for n in stub if not n.startswith('_')}\n"
-            "real = {n for n in dir(psuctl.PowerSupply) if not n.startswith('_')}\n"
-            "assert stub == real, f'only in the stubs: {sorted(stub - real)}; "
+            "classes = {n.name: n for n in tree.body if isinstance(n, ast.ClassDef)}\n"
+            "assert set(classes) == set(psuctl.__all__), "
+            "f'stubs: {sorted(classes)}; module: {sorted(psuctl.__all__)}'\n"
+            "count = 0\n"
+            "for name in ('PowerSupply', 'Mode'):\n"
+            "    stub = set()\n"
+            "    for node in classes[name].body:\n"
+            "        if isinstance(node, ast.FunctionDef):\n"
+            "            stub.add(node.name)\n"
+            "        elif isinstance(node, ast.Assign):\n"
+            "            stub.update(t.id for t in node.targets)\n"
+            "        elif isinstance(node, ast.AnnAssign):\n"
+            "            stub.add(node.target.id)\n"
+            "    stub = {n for n in stub if not n.startswith('_')}\n"
+            "    real = {n for n in dir(getattr(psuctl, name)) if not n.startswith('_')}\n"
+            "    assert stub == real, f'{name}: only in the stubs: {sorted(stub - real)}; "
             "only in the module: {sorted(real - stub)}'\n"
-            "print(len(real))\n")
+            "    count += len(real)\n"
+            "print(count)\n")
         assert code == 0, err.strip()
         return f"{out.strip()} public members"
+
+    def error_and_mode_types():
+        # PsuError must stay an Exception (code written for 0.8.1 and older
+        # catches "Exception"); the two modes compare by value.
+        code, out, err = run_python(
+            "from psuctl import Mode, PsuError\n"
+            "assert issubclass(PsuError, Exception), PsuError.__mro__\n"
+            "assert Mode.CC == Mode.CC and Mode.CC != Mode.CV\n"
+            "# A Mode is no number, and it can be a key or a member of a set.\n"
+            "assert Mode.CC != 0 and Mode.CV != 1\n"
+            "assert len({Mode.CC, Mode.CV, Mode.OUTPUT_OFF, Mode.CC}) == 3\n"
+            "print(PsuError.__module__, repr(Mode.CC), repr(Mode.CV))\n")
+        assert code == 0, err.strip()
+        return out.strip()
 
     def lists():
         code, out, err = run_python(
@@ -322,38 +343,44 @@ def no_hw_python_checks(runner, detected_empty=None):
     def missing_port_raises_exception():
         code, out, err = run_python(
             "import sys\n"
-            "from psuctl import PowerSupply\n"
+            "from psuctl import PowerSupply, PsuError\n"
             "try:\n"
             "    PowerSupply(sys.argv[1])\n"
             "except Exception as e:\n"
+            "    assert type(e) is PsuError, type(e)\n"
+            "    assert str(e), 'no error text'\n"
             "    print(type(e).__name__)\n"
             "else:\n"
             "    sys.exit('no exception for a missing port')\n", MISSING_PORT)
         assert code == 0, err.strip()
         assert_no_panic(out, err)
-        return f"raised {out.strip()}"
+        return f"raised {out.strip()}, caught as Exception"
 
     def no_supply_raises_exception():
         code, out, err = run_python(
             "import sys\n"
-            "from psuctl import PowerSupply\n"
+            "from psuctl import PowerSupply, PsuError\n"
             "try:\n"
             "    PowerSupply()\n"
             "except Exception as e:\n"
+            "    assert type(e) is PsuError, type(e)\n"
             "    print(type(e).__name__)\n"
             "else:\n"
             "    sys.exit('no exception without a supply')\n")
         assert code == 0, err.strip()
         assert_no_panic(out, err)
+        return f"raised {out.strip()}, caught as Exception"
 
     runner.check("python: installed psuctl has the Cargo.toml version", distribution_version)
     runner.check("python: import psuctl (installed module)", imports)
     runner.check("python: the old import name ka3005p still works", old_import_name)
     runner.check("python: the type stubs name the members of the module", stubs_match)
     runner.check("python: list_power_supplies() returns a list", lists)
-    runner.check("python: missing port raises a catchable Exception", missing_port_raises_exception)
+    runner.check("python: PsuError is an Exception; Mode compares and hashes by value", error_and_mode_types)
+    runner.check("python: missing port raises PsuError, catchable as Exception",
+                 missing_port_raises_exception)
     if state["detected_empty"]:
-        runner.check("python: PowerSupply() without supply raises Exception",
+        runner.check("python: PowerSupply() without supply raises PsuError",
                      no_supply_raises_exception)
     else:
         print("SKIP  python: PowerSupply() without supply: a supply is detected")
@@ -461,6 +488,9 @@ def hw_checks(runner, cli, device, with_python):
             "assert isinstance(ps.voltage, float)\n", device)
         assert code == 0, err.strip()
         assert parse_status(out)["output"] == "Off", "output is on"
+        # The output is off, so the mode is OutputOFF; the line of 0.8.1 and older had Lock.
+        assert "CH1: OutputOFF," in out and "OCP: " in out and "OVP: " in out, out.strip()
+        assert "Lock" not in out, out.strip()
 
     def identifies():
         code, out, err = run_cli(cli, "-d", device, "idn")
@@ -491,9 +521,20 @@ def hw_checks(runner, cli, device, with_python):
     def python_single_values():
         code, out, err = run_python(
             "import sys\n"
-            "from psuctl import PowerSupply\n"
+            "from psuctl import Mode, PowerSupply, PsuError\n"
             "ps = PowerSupply(sys.argv[1])\n"
             "assert isinstance(ps.idn, str) and ps.idn, 'idn'\n"
+            "assert ps.mode == Mode.OUTPUT_OFF, f'mode {ps.mode} with the output off'\n"
+            "# Each protection: switch it both ways, read it back, restore it.\n"
+            "for name in ('ocp', 'ovp'):\n"
+            "    before = getattr(ps, name)\n"
+            "    assert isinstance(before, bool), name\n"
+            "    try:\n"
+            "        for wanted in (not before, before):\n"
+            "            setattr(ps, name, wanted)\n"
+            "            assert getattr(ps, name) is wanted, f'{name} = {wanted} not read back'\n"
+            "    finally:\n"
+            "        setattr(ps, name, before)\n"
             "assert isinstance(ps.measured_voltage, float), 'measured_voltage'\n"
             "assert isinstance(ps.measured_current, float), 'measured_current'\n"
             "assert isinstance(ps.current, float), 'current'\n"
@@ -502,7 +543,7 @@ def hw_checks(runner, cli, device, with_python):
             "for call in (ps.save, ps.load):\n"
             "    try:\n"
             "        call(6)\n"
-            "    except Exception as e:\n"
+            "    except PsuError as e:\n"
             "        assert 'must be 1 to 5' in str(e), str(e)\n"
             "    else:\n"
             "        sys.exit('memory 6 was accepted')\n", device)
@@ -515,7 +556,7 @@ def hw_checks(runner, cli, device, with_python):
     runner.check("hw: save / load refuse a memory outside 1 to 5", bad_memory_refused)
     if with_python:
         runner.check("hw python: PowerSupply(port).status and .voltage", python_reads)
-        runner.check("hw python: idn, measured values, flags, memory check", python_single_values)
+        runner.check("hw python: idn, measured values, mode, ocp / ovp, flags, memory check", python_single_values)
 # hw_checks END ************************************************
 
 

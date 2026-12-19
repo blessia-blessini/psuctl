@@ -1,30 +1,29 @@
 //! doc
-use crate::{find_serial_port, list_serial_ports, Command, Flags, Status, Switch};
+use crate::{find_serial_port, list_serial_ports, Channel, Command, Flags, Mode, Switch};
 use anyhow::Error;
+use pyo3::create_exception;
 use pyo3::exceptions::PyException;
 use pyo3::prelude::*;
 use pyo3::PyErr;
 
-// TODO's:
-//
-// * Build python extension based on feature flag
-// * Add custom Exception to the module see: https://pyo3.rs/main/exception
-// * Expose IDN
-// * Expose Mode status
-// * Expose Channel status
-// * Expose Lock status
-// * Export Lock, Channel, Mode and Switch Enum types to python
-// * Wrap in python (src) based project
-//   - provide typeshed
-//   - provide readme
-//   - provide usage examples
-//
+//**************************************************************
+// PsuError
+//**************************************************************
+create_exception!(
+    psuctl,
+    PsuError,
+    PyException,
+    "An error of the power supply or of its port: no supply found, a port that cannot be \
+     opened, an answer that cannot be read, a value that is refused. It derives from \
+     Exception, so `except Exception` still catches it."
+);
+// PsuError END *************************************************
 
 struct SupplyError(Error);
 
 impl From<SupplyError> for PyErr {
     fn from(error: SupplyError) -> Self {
-        PyException::new_err(error.0.to_string())
+        PsuError::new_err(error.0.to_string())
     }
 }
 
@@ -33,6 +32,46 @@ impl From<Error> for SupplyError {
         Self(error)
     }
 }
+
+//**************************************************************
+// Mode
+//**************************************************************
+/// How the supply regulates its output right now.
+// A type of its own, not the library's `Mode`: the library stays free of pyo3
+// attributes, and Python gets the names it expects (Mode.CC, Mode.CV).
+// eq and hash, no eq_int: a Mode equals only a Mode (never a number) and can be a
+// dictionary key or a member of a set.
+#[pyclass(
+    eq,
+    hash,
+    frozen,
+    skip_from_py_object,
+    name = "Mode",
+    module = "psuctl"
+)]
+#[derive(Debug, PartialEq, Eq, Hash, Clone, Copy)]
+enum PyMode {
+    /// Constant current: the load draws the current limit, the voltage is below its setpoint.
+    #[pyo3(name = "CC")]
+    Cc,
+    /// Constant voltage: the output is at the voltage setpoint.
+    #[pyo3(name = "CV")]
+    Cv,
+    /// The output is off: the supply regulates nothing.
+    #[pyo3(name = "OUTPUT_OFF")]
+    OutputOff,
+}
+
+impl From<Option<Mode>> for PyMode {
+    fn from(mode: Option<Mode>) -> Self {
+        match mode {
+            Some(Mode::Cc) => PyMode::Cc,
+            Some(Mode::Cv) => PyMode::Cv,
+            None => PyMode::OutputOff,
+        }
+    }
+}
+// Mode END *****************************************************
 
 // unsendable: the serial port handle (Box<dyn SerialPort>) is not Sync, which
 // pyo3 >= 0.23 requires for a plain #[pyclass]. With unsendable, a PowerSupply
@@ -59,14 +98,6 @@ impl PowerSupply {
             .inner
             .execute(command)
             .map_err(Into::<SupplyError>::into)?)
-    }
-
-    /// Get the status of the power supply.
-    ///
-    /// Returns:
-    ///     Status of the power supply.
-    fn _status(&mut self) -> PyResult<Status> {
-        Ok(self.inner.status().map_err(Into::<SupplyError>::into)?)
     }
 
     /// Get the flags of the power supply (one query instead of the five of the status).
@@ -179,11 +210,13 @@ impl PowerSupply {
         Ok(self.inner.read_idn().map_err(Into::<SupplyError>::into)?)
     }
 
-    /// Get the status information of the power supply.
+    /// Get the status information of the power supply as text: one line per channel.
     #[getter]
     fn get_status(&mut self) -> PyResult<String> {
-        let status = self._status()?;
-        Ok(format!("{}", status))
+        Ok(self
+            .inner
+            .status_report()
+            .map_err(Into::<SupplyError>::into)?)
     }
 
     /// Enable the output of the the power supply.
@@ -224,6 +257,13 @@ impl PowerSupply {
         self._execute(command)
     }
 
+    /// The regulation mode of the output: `Mode.CV` (constant voltage), `Mode.CC`
+    /// (constant current, the load is at the current limit) or `Mode.OUTPUT_OFF`.
+    #[getter]
+    fn get_mode(&mut self) -> PyResult<PyMode> {
+        Ok(self._flags()?.mode(Channel::One).into())
+    }
+
     /// Save the current settings/configuration of the power supply.
     ///
     /// Args:
@@ -240,6 +280,24 @@ impl PowerSupply {
     fn load(&mut self, id: u32) -> PyResult<()> {
         let command = Command::Load(id);
         self._execute(command)
+    }
+
+    /// Is the over current protection enabled.
+    ///
+    /// Returns:
+    ///     `True` if ocp is enabled, otherwise `False`.
+    #[getter]
+    fn get_ocp(&mut self) -> PyResult<bool> {
+        Ok(self._flags()?.ocp.into())
+    }
+
+    /// Is the over voltage protection enabled.
+    ///
+    /// Returns:
+    ///     `True` if ovp is enabled, otherwise `False`.
+    #[getter]
+    fn get_ovp(&mut self) -> PyResult<bool> {
+        Ok(self._flags()?.ovp.into())
     }
 
     /// Set the over current protection state of the power supply.
@@ -268,5 +326,7 @@ impl PowerSupply {
 #[pymodule]
 fn psuctl(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PowerSupply>()?;
+    m.add_class::<PyMode>()?;
+    m.add("PsuError", m.py().get_type::<PsuError>())?;
     Ok(())
 }

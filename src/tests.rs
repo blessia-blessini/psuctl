@@ -23,6 +23,7 @@ fn test_beep_status() {
 }
 
 #[test]
+#[allow(deprecated)] // the deprecated field keeps its decoding
 fn test_lock_status() {
     assert_eq!(Lock::Unlocked, Flags::new(0).lock);
     assert_eq!(Lock::Locked, Flags::new(32).lock);
@@ -114,7 +115,6 @@ fn test_status_reads_all_five_answers() {
     assert_eq!(status.flags.channel1, Mode::Cv);
     assert_eq!(status.flags.channel2, Mode::Cc);
     assert_eq!(status.flags.beep, Switch::On);
-    assert_eq!(status.flags.lock, Lock::Unlocked);
     assert_eq!(status.flags.output, Switch::On);
     assert_eq!(status.voltage, 4.99);
     assert_eq!(status.current, 0.123);
@@ -149,12 +149,158 @@ fn test_output_enable_is_one_query() {
     assert!(!supply.read_output_enable().unwrap());
 }
 
+/// The four bytes read from a KA3005P (firmware V6.1) with the protections off, with
+/// over current protection on, with over voltage protection on, and with both on.
+#[test]
+fn test_protection_status() {
+    for (byte, ocp, ovp) in [
+        (0x12, Switch::Off, Switch::Off),
+        (0x32, Switch::On, Switch::Off),
+        (0x92, Switch::Off, Switch::On),
+        (0xb2, Switch::On, Switch::On),
+    ] {
+        let flags = Flags::new(byte);
+        assert_eq!((flags.ocp, flags.ovp), (ocp, ovp), "byte {byte:#04x}");
+        // The other flags are the same in all four: beep on, output off.
+        assert_eq!((flags.beep, flags.output), (Switch::On, Switch::Off));
+    }
+}
+
+#[test]
+fn test_mode_is_none_while_the_output_is_off() {
+    // 0x42 was read from a KA3005P with a load at the current limit: output on, CC.
+    assert_eq!(Flags::new(0x42).mode(Channel::One), Some(Mode::Cc));
+    assert_eq!(Flags::new(0x42).mode(Channel::Two), Some(Mode::Cv));
+    assert_eq!(Flags::new(0x41).mode(Channel::One), Some(Mode::Cv));
+    // Output off: no mode, whatever the mode bits say.
+    for byte in [0x00, 0x01, 0x02, 0x12] {
+        assert_eq!(
+            Flags::new(byte).mode(Channel::One),
+            None,
+            "byte {byte:#04x}"
+        );
+        assert_eq!(
+            Flags::new(byte).mode(Channel::Two),
+            None,
+            "byte {byte:#04x}"
+        );
+    }
+}
+
+#[test]
+fn test_status_line() {
+    let (mut supply, _) = fake_supply(&STATUS_SCRIPT);
+    assert_eq!(
+        supply.status().unwrap().to_string(),
+        "Voltage:  4.99 ( 5.00), Current: 0.123 (1.000), CH1: Cv, Beep: On, Output: On, OCP: Off, OVP: Off"
+    );
+    // Output off, both protections on (0xb2): the mode is OutputOFF.
+    let (mut supply, _) = fake_supply(&[
+        ("STATUS?", &[0xb2]),
+        ("VOUT1?", b"00.00"),
+        ("IOUT1?", b"0.000"),
+        ("VSET1?", b"03.00"),
+        ("ISET1?", b"0.500"),
+    ]);
+    assert_eq!(
+        supply.status().unwrap().to_string(),
+        "Voltage:  0.00 ( 3.00), Current: 0.000 (0.500), CH1: OutputOFF, Beep: On, Output: Off, OCP: On, OVP: On"
+    );
+}
+
+#[test]
+fn test_channel_status_asks_for_that_channel() {
+    let (mut supply, state) = fake_supply(&[
+        ("STATUS?", &[0x41]),
+        ("VOUT2?", b"11.90"),
+        ("IOUT2?", b"1.000"),
+        ("VSET2?", b"12.00"),
+        ("ISET2?", b"1.000"),
+    ]);
+    let two = supply.read_channel_status(Channel::Two).unwrap();
+    assert_eq!(two.channel, Channel::Two);
+    assert_eq!(two.mode, Some(Mode::Cc));
+    assert_eq!(
+        (two.voltage, two.current, two.set_voltage, two.set_current),
+        (11.9, 1.0, 12.0, 1.0)
+    );
+    assert_eq!(
+        two.to_string(),
+        "Voltage: 11.90 (12.00), Current: 1.000 (1.000), CH2: Cc"
+    );
+    assert_eq!(
+        state.lock().unwrap().sent,
+        ["STATUS?", "VOUT2?", "IOUT2?", "VSET2?", "ISET2?"]
+    );
+}
+
+#[test]
+fn test_channels_come_from_the_model_name_and_are_asked_once() {
+    let (mut supply, state) = fake_supply(&[("*IDN?", b"KORAD KA3005P V6.1 SN:00000000")]);
+    assert_eq!(supply.channels().unwrap(), [Channel::One]);
+    assert_eq!(supply.channels().unwrap(), [Channel::One]);
+    assert_eq!(state.lock().unwrap().sent, ["*IDN?"]);
+
+    let (mut supply, _) = fake_supply(&[("*IDN?", b"KORAD KA3305P V5.5 SN:00000000")]);
+    assert_eq!(supply.channels().unwrap(), [Channel::One, Channel::Two]);
+}
+
+//**************************************************************
+// FailsOnceTransport
+//**************************************************************
+/// A data transport whose first exchange fails (as a port error would); after that it
+/// answers `*IDN?` as a two-channel supply.
+struct FailsOnceTransport {
+    failed: bool,
+}
+
+impl IPsuDataTransport for FailsOnceTransport {
+    fn exchange(&mut self, command: &str) -> anyhow::Result<Vec<u8>> {
+        if !self.failed {
+            self.failed = true;
+            anyhow::bail!("the port failed");
+        }
+        assert_eq!(command, "*IDN?");
+        Ok(b"KORAD KA3305P V5.5 SN:00000000".to_vec())
+    }
+}
+// FailsOnceTransport END ***************************************
+
+#[test]
+fn test_a_transport_error_is_returned_and_not_remembered_as_one_channel() {
+    let mut supply =
+        PowerSupply::new_from_transport(Box::new(FailsOnceTransport { failed: false }));
+    let err = supply.status_report().unwrap_err();
+    assert!(err.to_string().contains("the port failed"), "{err}");
+    // The failure was not taken for "one channel": the next call asks again.
+    assert_eq!(supply.channels().unwrap(), [Channel::One, Channel::Two]);
+}
+
+#[test]
+fn test_a_supply_that_does_not_identify_itself_has_one_channel() {
+    // No answer to *IDN?: no model name, so one channel, and the report still works.
+    let (mut supply, state) = fake_supply(&[
+        ("*IDN?", b""),
+        ("STATUS?", &[0x51]),
+        ("VOUT1?", b"04.99"),
+        ("IOUT1?", b"0.123"),
+        ("VSET1?", b"05.00"),
+        ("ISET1?", b"1.000"),
+    ]);
+    assert_eq!(
+        supply.status_report().unwrap(),
+        "Voltage:  4.99 ( 5.00), Current: 0.123 (1.000), CH1: Cv, Beep: On, Output: On, OCP: Off, OVP: Off"
+    );
+    assert_eq!(supply.channels().unwrap(), [Channel::One]);
+    assert!(state.lock().unwrap().script.is_empty());
+}
+
 #[test]
 fn test_flags_are_one_query() {
     let (mut supply, state) = fake_supply(&[("STATUS?", b"\x31")]);
     let flags = supply.read_flags().unwrap();
     assert_eq!(flags.beep, Switch::On);
-    assert_eq!(flags.lock, Lock::Locked);
+    assert_eq!(flags.ocp, Switch::On);
     assert_eq!(flags.output, Switch::Off);
     assert_eq!(flags.channel1, Mode::Cv);
     assert_eq!(state.lock().unwrap().sent, ["STATUS?"]);

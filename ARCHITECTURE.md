@@ -17,6 +17,7 @@ feature, wheel, sdist, CI, MSIX, pyo3) are explained at the top of
 | trait | an interface: functions a type must provide | a struct of function pointers / a pure-virtual class |
 | `Box<dyn T>` | an owning pointer to some object that implements the trait `T` | `std::unique_ptr<T>` to a base class |
 | `Result<X>` | either a value `X` or an error with a message (here always an `anyhow` error; `anyhow` is the error-handling library used) | a return code plus an out-parameter |
+| `Option<X>` | either a value `X` (`Some(x)`) or nothing (`None`) | `std::optional<X>` / a pointer that may be null |
 | `Vec<u8>` | a growable array of bytes ("bytes" in the diagrams) | `std::vector<uint8_t>` |
 | `&str` | text that the caller keeps and the function only reads | `std::string_view` / `const char *` |
 | `String` | text that the holder owns (compare `&str`) | `std::string` |
@@ -84,16 +85,16 @@ drawn in sections 2b and 6.
 
 | Part | Path | What it does |
 | :-- | :-- | :-- |
-| Library | `src/lib.rs` | Types (`PowerSupply`, `Command`, `Status`, `Flags`, `Switch`, `Mode`, `Lock`, `Channel`), finding the port, the protocol (which strings to send, how to read the answers) |
+| Library | `src/lib.rs` | Types (`PowerSupply`, `Command`, `Status`, `ChannelStatus`, `Flags`, `Switch`, `Mode`, `Channel`, and the deprecated `Lock`), finding the port, the protocol (which strings to send, how to read the answers) |
 | Data transport interface | `src/psu_data_transport/transport_ifc.rs` | `IPsuDataTransport`: the only way the library talks to a supply — transmit one protocol command or query, get its complete answer. Public: a user of the library can implement it (section 2a) |
 | Serial implementation | `src/psu_data_transport/serial_ka3005p_impl.rs` | The data transport for a KA3005P-compatible supply on a serial port. Private to its file |
 | Build list of the component | `src/psu_data_transport.rs` | Which files belong to the data transport, and what the rest of the crate may use of them (section 2b) |
 | Interface-file check | `src/ifc_check.rs` | Run by the compiler: refuses a function body in an interface file (section 2b) |
 | Argument model | `src/cli.rs` | The CLI's subcommands as a type of clap (the library that parses command lines), and their conversion to `Command`. Public, because the CLI is a program of its own that can use only public items of the library; hidden from the library's documentation, because only the CLI uses it |
 | CLI | `src/bin/psuctl.rs` | Parses the arguments, opens the port, runs one subcommand or reads subcommands from its input (`interactive`), prints the result; adds a hint when the port may not be opened |
-| Python binding | `src/py_module.rs` | The Python class `PowerSupply`, a thin wrapper over the library's `PowerSupply`, written with pyo3 (the library that connects Rust and Python); compiled only with the feature `python_module` |
+| Python binding | `src/py_module.rs` | The Python class `PowerSupply`, a thin wrapper over the library's `PowerSupply`, with the error type `PsuError` and the type `Mode`; written with pyo3 (the library that connects Rust and Python); compiled only with the feature `python_module` |
 | Wheel crate | `python-module/` | Not published. Switches the feature on and builds the native module for the wheel, the ready-built Python package (one wheel serves Python 3.8 and later: it uses only Python's stable binary interface) |
-| Python package | `python/psuctl/` | Imports the native module and exports `PowerSupply`; `__init__.pyi` holds the type information for editors and type checkers |
+| Python package | `python/psuctl/` | Imports the native module and exports `PowerSupply`, `PsuError` and `Mode`; `__init__.pyi` holds the type information for editors and type checkers |
 | Old Python import name | `python/ka3005p/` | `from ka3005p import PowerSupply`, the import of 0.7 and of the original project: gives the same class and a `DeprecationWarning` |
 | API test | `api-test/` | A separate program that uses every public item of the library, built in CI against the packaged crate and against crates.io. It brings a data transport of its own (`demo_fake_impl.rs`, a simulated supply) and runs `Command`s and queries through it |
 | Drop-in test | `api-test/dropin-0.7.0/` | A program written for the original `ka3005p` 0.7.0, kept unchanged. CI builds and runs it against psuctl with only the dependency line renamed, so a removed or changed 0.7.0 item fails CI |
@@ -104,12 +105,16 @@ drawn in sections 2b and 6.
 classDiagram
     class PowerSupply {
         -transport: Box~dyn IPsuDataTransport~
+        -channels: Option~list of Channel~
         +new(port_name) Result~PowerSupply~
         +new_from_serial(serial) Result~PowerSupply~
         +new_from_transport(transport) PowerSupply
         +execute(command: Command) Result
         +status() Result~Status~
         +read_output_enable() Result~bool~
+        +status_report() Result~String~
+        +read_channel_status(channel) Result~ChannelStatus~
+        +channels() Result~list of Channel~
         +read_flags() Result~Flags~
         +read_idn() Result~String~
         +read_set_voltage() Result~f32~
@@ -142,6 +147,14 @@ classDiagram
         +set_voltage: f32
         +set_current: f32
     }
+    class ChannelStatus {
+        +channel: Channel
+        +voltage: f32
+        +current: f32
+        +set_voltage: f32
+        +set_current: f32
+        +mode: Option~Mode~
+    }
     class Flags {
         -flags: u8
         +channel1: Mode
@@ -149,7 +162,12 @@ classDiagram
         +beep: Switch
         +lock: Lock
         +output: Switch
+        +ocp: Switch
+        +ovp: Switch
+        +mode(channel) Option~Mode~
     }
+    note for Flags "lock: deprecated, see section 3
+      Option: a value, or None (here: output off)"
     class Switch {
         <<enumeration>>
         On
@@ -172,9 +190,11 @@ classDiagram
         One
         Two
     }
-    note for Channel "Not used by any function yet"
     PowerSupply ..> Command : executes
     PowerSupply ..> Status : returns
+    PowerSupply ..> ChannelStatus : returns
+    ChannelStatus --> Channel
+    ChannelStatus --> Mode
     Status *-- Flags
     Flags --> Mode
     Flags --> Switch
@@ -182,13 +202,13 @@ classDiagram
     Command --> Switch
 ```
 **Notations**:
- * `+` public, * `-` private;
+ * `+` public, `-` private;
  * `~X~` is the diagram's way to write `<X>` (`Box~dyn IPsuDataTransport~` is 
     `Box<dyn IPsuDataTransport>`);
  * `Result~X~` stands for `anyhow::Result<X>` (a bare `Result` returns nothing on success);
  * "bytes" stands for `Vec<u8>`;
- * the parameters are named, their types (constructors and private functions) 
-   are in the list below. `IPsuDataTransport` is the subject of section 2a.
+ * the parameters are named; where the diagram leaves out a parameter's type, it is in the 
+   list below. `IPsuDataTransport` is the subject of section 2a.
     - `PowerSupply::new(port_name: &str)` opens the serial port of that name (`COM5`, `/dev/ttyACM0`). 
     - `new_from_serial(serial: Box<dyn psuctl::serialport::SerialPort>)` takes a serial port the 
       caller opened and set up. `new_from_transport(transport: Box<dyn IPsuDataTransport>)`: section 2a.
@@ -202,10 +222,16 @@ classDiagram
       transport and returns the answer as it is; `run_command_response` does the same and makes an
       empty answer an error (used for queries); `printable_ascii` takes answer bytes (`Vec<u8>`) and
       turns them into text.
-    - `Flags` keeps the raw status byte (`-flags`) next to the five decoded fields.
+    - `Flags` keeps the raw status byte (`-flags`) next to the seven decoded fields.
     - `Ka3005p` is a **deprecated** alias name of `PowerSupply` (the name up to and including v0.7), kept 
        so that old code still compiles.
-    - `Channel` is public but not used by any function yet.
+    - `Channel` (`One`, `Two`) names a channel: the parameter `channel` of
+      `read_channel_status(channel)` and `Flags::mode(channel)` is a `Channel`, and `channels()`
+      returns the channels of the supply as a read-only list (`Result<&'static [Channel]>`; a slice, the
+      counterpart of a pointer to a constant array plus its length).
+    - `Lock` and the field `Flags.lock` are **deprecated** (section 3 says why).
+    - The private field `channels` is `None` until `channels()` has asked the supply once; then
+      it holds the answer.
 
 ## 2a. The data transport interface
 
@@ -229,7 +255,7 @@ So an implementation makes psuctl reach a **KA3005P-compatible** supply another 
 make psuctl drive another kind of supply.
 
 ```mermaid
-classDiagram
+classDiagram 
     class PowerSupply {
         -transport: Box~dyn IPsuDataTransport~
         +new(port_name)
@@ -279,7 +305,7 @@ the compiler tells you if yours is not).
 | `PowerSupply` calls it with | The implementation returns | What `PowerSupply` does with it |
 | :-- | :-- | :-- |
 | a protocol command that sets something (`OUT1`, `VSET1:5.00`; section 3) | `Ok` with no bytes (`Vec::new()`) | nothing: whatever bytes come back are ignored |
-| a query (ends in `?`: `VOUT1?`, `STATUS?`) | `Ok` with all bytes of the answer, nothing added | parses them; no bytes at all is the error "PSU did not respond with data" |
+| a query (ends in `?`: `VOUT1?`, `STATUS?`) | `Ok` with all bytes of the answer, nothing added | parses them; no bytes at all is the error "PSU did not respond with data" (one exception: `channels()` takes no answer to `*IDN?` as "one channel", section 3) |
 | either | `Err(...)` when the text could not be transmitted or the transport failed | passes the error on to its caller |
 
 The 60 ms of section 3 belong to the serial implementation, not to the contract: a transport that
@@ -401,7 +427,8 @@ an interface changed — every implementation, also users' own, is affected. A c
 
 ## 3. The protocol
 
-The supply speaks plain ASCII over its serial port. A **protocol command** sets something and gets
+The supply speaks plain ASCII over its serial port (one answer is not text: `STATUS?` returns one
+raw byte). A **protocol command** sets something and gets
 no answer; a **query** ends in `?` and gets an answer. Neither has a terminator (no newline), so
 the serial implementation cannot tell from the bytes when an answer is complete: it reads until
 the port has been silent for the read timeout, **60 ms**. Every call over the serial port
@@ -420,11 +447,52 @@ come).
 | `read_set_voltage()`, `read_set_current()` | `VSET1?`, `ISET1?` | e.g. `05.00`, `1.000` |
 | `read_flags()` | `STATUS?` | one byte of flags |
 | `read_output_enable()` | `STATUS?` | bit 6 of the flags byte |
-| `status()` | `STATUS?` then the four value queries above | one byte of flags, then the four values |
+| `status()` | `STATUS?` then the four value queries above | one byte of flags, then the four values (of channel 1) |
+| `read_channel_status(channel)` | `STATUS?`, then `VOUT<n>?`, `IOUT<n>?`, `VSET<n>?`, `ISET<n>?` with the channel's number `n` | one byte of flags, then the four values |
+| `channels()` | `*IDN?`, once per `PowerSupply`; the result is remembered | the model name decides: two channels for a KA3305P, one for every other supply and for one that gives no answer; an error of the data transport is returned and not remembered |
+| `status_report()` | what `channels()` and `status()` send; for a second channel also its four value queries | the text that `psuctl status` prints: one line per channel |
 | `read_idn()` | `*IDN?` | one line of text: maker, model, firmware version, serial number |
 
-The flags byte: bit 0 channel 1 CV (else CC), bit 1 channel 2 CV, bit 4 beep on, bit 5 panel
-locked, bit 6 output on. Bits 2, 3 and 7 are not decoded.
+The flags byte (bit 0 is the least significant bit, `0x01`):
+
+| Bit | Field of `Flags` | Meaning when the bit is 1 |
+| :-- | :-- | :-- |
+| 0 | `channel1` | channel 1 regulates the voltage (CV); 0: the current (CC) |
+| 1 | `channel2` | the same for channel 2 (a KA3005P has one channel) |
+| 2, 3 | — | not decoded |
+| 4 | `beep` | the beep of the panel is on |
+| 5 | `ocp`, and `lock` | over-current protection is on |
+| 6 | `output` | the output is on |
+| 7 | `ovp` | over-voltage protection is on |
+
+Bits 5 and 7 were measured on a KA3005P with firmware V6.1: each follows its command (`OCP1` /
+`OCP0`, `OVP1` / `OVP0`) and nothing else. The older field `lock` reads the same bit 5 as "panel
+locked", which is what the maker's protocol description says; on the measured supply it therefore
+shows the over-current protection, not a lock. Locking that supply's panel with its LOCK key
+changes no bit of the flags byte, so the lock cannot be read from it at all. For that reason
+`lock` and its type `Lock` are *deprecated* since 0.8.2: they still exist, so that older code
+builds, but the compiler warns whoever uses them, and the status text no longer shows them.
+
+Bit 0 is 0 while the output is off, whatever the load: the supply regulates nothing then. So
+`Flags::mode(channel)` returns `None` for "output off" and otherwise `Some(Mode::Cv)` or
+`Some(Mode::Cc)`; the status text prints `OutputOFF`, `Cv` or `Cc`. Measured on the same supply
+with the output on: bit 0 is 1 without a load, and 0 with a load at the current limit.
+
+**The status text** (`status_report()`, printed by `psuctl status` and returned by Python's
+`status`) has one line per channel:
+
+```text
+Voltage:  5.00 ( 5.00), Current: 0.100 (0.500), CH1: Cv, Beep: On, Output: On, OCP: Off, OVP: Off
+Voltage: 11.90 (12.00), Current: 1.000 (1.000), CH2: Cc
+```
+
+The first line is a `Status` (channel 1 and the flags of the whole supply), each further line a
+`ChannelStatus`; each of the two types knows how to write itself as one line of text (Rust's
+`Display`, the counterpart of an `operator<<`), which is also what `println!("{}", status)`
+prints. A KA3005P prints only the first. The second line was tested only with simulated
+answers: the list of two-channel models (`TWO_CHANNEL_MODELS`, today the KA3305P) and the
+queries `VOUT2?`, `IOUT2?`, `VSET2?`, `ISET2?` follow the maker's protocol description, and no
+such supply was at hand.
 
 A protocol command gets no acknowledgement. So `execute()` only reports whether the bytes were
 written; a caller that must be sure reads the state back with `status()`.
@@ -483,35 +551,39 @@ error ends the CLI with exit code 1 and the error text on the error output (stde
 
 One function, `run_one`, runs a single subcommand, for the plain call and for each line of
 `interactive` alike: `status`, `idn` and `measure voltage|current` read from the supply and print
-(`measure` prints only the number, with as many decimals as the supply sends); every other
+(`measure` prints only the number: two decimals for volts, three for amperes); every other
 subcommand is one that sets something, is converted to a `Command` and executed. In `interactive`
 a line with `list` or `interactive` ends it with an error.
 
 ## 5. The Python binding
 
 The Python class `PowerSupply` holds one library `PowerSupply` and maps each method to library
-calls; a library error becomes a Python `Exception` with the same text.
+calls; a library error becomes a Python `PsuError` (a class derived from `Exception`) with the
+same text.
 
 | Python | Library call |
 | :-- | :-- |
 | `PowerSupply(port=None)` | `PowerSupply::new(port)` or `find_serial_port()` |
 | `PowerSupply.list_power_supplies()` | `list_serial_ports()`, port names only |
-| `status` (read) | `status()`, as its text |
+| `status` (read) | `status_report()` |
 | `voltage`, `current` (read); `measured_voltage`, `measured_current` | `read_measured_voltage()`, `read_measured_current()` |
 | `idn` (read) | `read_idn()` |
 | `voltage = v`, `current = i` | `execute(Voltage(v))`, `execute(Current(i))` |
 | `beep` (read / write) | `read_flags()` / `execute(Beep(..))` |
-| `ocp = b`, `ovp = b` (write only) | `execute(Ocp(..))`, `execute(Ovp(..))` |
+| `ocp`, `ovp` (read / write) | `read_flags()` / `execute(Ocp(..))`, `execute(Ovp(..))` |
 | `enable()`, `disable()` | `execute(Power(On/Off))` |
 | `is_on()`, `is_off()` | `read_flags()` |
+| `mode` (read) | `read_flags()`, then `Flags::mode(Channel::One)` as the Python type `Mode` (`Mode.CC`, `Mode.CV`, `Mode.OUTPUT_OFF`) |
 | `save(n)`, `load(n)` | `execute(Save(n))`, `execute(Load(n))` |
 | `execute(text)` | `run_command(text)`: sends `text` as it is and returns the answer's bytes (empty for a protocol command that sets something) |
 
 - `run_command` is not `pub`, so users of the library cannot call it; the binding may, because
   `src/py_module.rs` is a module inside `src/lib.rs` (in Rust an inner module sees the private
   items of the module that contains it).
-- Reading one value is one query: `voltage`, `current`, `beep`, `idn`, `is_on()` and `is_off()`
-  each send a single question to the supply. Only `status` sends the five of `status()`.
+- Reading one value is one query: `voltage`, `current`, `beep`, `idn`, `mode`, `ocp`, `ovp`,
+  `measured_voltage`, `measured_current`, `is_on()` and `is_off()`
+  each send a single question to the supply. Only `status` sends more: the five of `status()`, before the first of them `*IDN?` to learn
+  the number of channels, and four more for a second channel.
 - The class is *unsendable*: an object may be used only from the Python thread that created it
   (the serial port handle may not be shared between threads).
 

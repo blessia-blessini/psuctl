@@ -3,7 +3,7 @@
 // the commands themselves run on a data transport of our own (demo_fake_impl.rs),
 // which also proves that a user can add a transport without changing psuctl.
 use psuctl::{
-    Channel, Command, Flags, IPsuDataTransport, Lock, Mode, PowerSupply, Status, Switch,
+    Channel, ChannelStatus, Command, Flags, IPsuDataTransport, Mode, PowerSupply, Status, Switch,
 };
 
 mod demo_fake_impl;
@@ -26,8 +26,23 @@ fn type_checked_only(mut psu: PowerSupply) -> anyhow::Result<()> {
     let status: Status = psu.status()?;
     let _: f32 = status.voltage + status.current + status.set_voltage + status.set_current;
     let flags: &Flags = &status.flags;
-    let _: (&Mode, &Mode, &Switch, &Lock, &Switch) =
-        (&flags.channel1, &flags.channel2, &flags.beep, &flags.lock, &flags.output);
+    let _: (&Mode, &Mode, &Switch, &Switch) =
+        (&flags.channel1, &flags.channel2, &flags.beep, &flags.output);
+    // Deprecated since 0.8.2, still part of the interface.
+    #[allow(deprecated)]
+    let _: &psuctl::Lock = &flags.lock;
+    let _: (&Switch, &Switch) = (&flags.ocp, &flags.ovp);
+    let _: (Option<Mode>, Option<Mode>) = (flags.mode(Channel::One), flags.mode(Channel::Two));
+    let _: &[Channel] = psu.channels()?;
+    let one: ChannelStatus = psu.read_channel_status(Channel::One)?;
+    let _: (Channel, f32, Option<Mode>) = (
+        one.channel,
+        one.voltage + one.current + one.set_voltage + one.set_current,
+        one.mode,
+    );
+    println!("{one}");
+    let report: String = psu.status_report()?;
+    println!("{report}");
     println!("{status}");
     let _: bool = psu.read_output_enable()?;
     let _: Flags = psu.read_flags()?;
@@ -36,7 +51,9 @@ fn type_checked_only(mut psu: PowerSupply) -> anyhow::Result<()> {
     let _: f32 = psu.read_measured_voltage()? + psu.read_measured_current()?;
     let _: fn(Box<dyn psuctl::serialport::SerialPort>) -> anyhow::Result<PowerSupply> =
         PowerSupply::new_from_serial;
-    let _ = (Channel::One, Channel::Two, Lock::Locked, Lock::Unlocked, Mode::Cc, Mode::Cv);
+    #[allow(deprecated)]
+    let _ = (psuctl::Lock::Locked, psuctl::Lock::Unlocked);
+    let _ = (Channel::One, Channel::Two, Mode::Cc, Mode::Cv);
     let _: Option<psuctl::cli::Psuctl> = None;
     Ok(())
 }

@@ -10,7 +10,7 @@
 //! let mut dev = PowerSupply::new("/dev/ttyACM0").unwrap();
 //!
 //! println!("{}", dev.status().unwrap());
-//! // "Voltage: 12.00, Current: 0.305, Channel1: CV, Channel2: CV, Lock: Off, Beep: On, Output: On"
+//! // "Voltage: 12.00 (12.00), Current: 0.305 (1.000), CH1: Cv, Beep: On, Output: On, OCP: Off, OVP: Off"
 //!
 //! // Switching the power supply off
 //! dev.execute(Command::Power(Switch::Off)).unwrap();
@@ -21,9 +21,8 @@
 //! You can also use the accompanying command line utility `psuctl`:
 //! ```text
 //! > psuctl status
-//! Voltage: 12.00, Current: 0.305, Channel1: CV, Channel2: CV, Lock: Off, Beep: On, Output: On
+//! Voltage: 12.00 (12.00), Current: 0.305 (1.000), CH1: Cv, Beep: On, Output: On, OCP: Off, OVP: Off
 //! > psuctl power off
-//! Voltage: 12.00, Current: 0.305, Channel1: CV, Channel2: CV, Lock: Off, Beep: On, Output: Off
 //! > psuctl voltage 12.1
 //! ```
 
@@ -94,6 +93,7 @@ pub enum Command {
 }
 
 /// Structure containing all the information fields from the power supply
+#[allow(deprecated)] // the field `lock` and its type `Lock` are deprecated together
 #[derive(Debug, PartialEq, Eq)]
 pub struct Flags {
     /// The raw byte
@@ -104,16 +104,27 @@ pub struct Flags {
     pub channel2: Mode,
     /// Interface beep enabled or disabled.
     pub beep: Switch,
-    /// Interface locked. Will ignore button presses but not serial commands.
+    /// Bit 5 read as "interface locked", as the protocol description of the maker names it.
+    /// On a KA3005P with firmware V6.1 this bit follows the over current protection instead
+    /// (see [`Flags::ocp`]), so there `Locked` means "over current protection on"; locking
+    /// the panel with its LOCK key changes no bit of the flags on that supply.
+    #[deprecated(
+        since = "0.8.2",
+        note = "on the measured KA3005P this bit is the over current protection: use `ocp`"
+    )]
     pub lock: Lock,
     /// Output enabled / disabled
     pub output: Switch,
-    // TODO - Some people seem to have read the OCP OVP flags in here.
-    // I can't find it in any manuals but it might be trying to figure this out
+    /// Over current protection enabled / disabled (bit 5; seen on a KA3005P, firmware V6.1:
+    /// the bit follows `OCP1` / `OCP0`).
+    pub ocp: Switch,
+    /// Over voltage protection enabled / disabled (bit 7; seen on a KA3005P, firmware V6.1:
+    /// the bit follows `OVP1` / `OVP0`).
+    pub ovp: Switch,
 }
 
 /// Channel One / Two
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Channel {
     /// Channel One of the power supply
     One,
@@ -122,6 +133,10 @@ pub enum Channel {
 }
 
 /// Locked / Unlocked
+#[deprecated(
+    since = "0.8.2",
+    note = "the status bit it was read from is the over current protection on the measured KA3005P: use `Flags::ocp`"
+)]
 #[derive(Debug, PartialEq, Eq)]
 pub enum Lock {
     /// Device is currently locked. Ignores physical buttons but will still respond to serial commands
@@ -131,7 +146,7 @@ pub enum Lock {
 }
 
 /// CC or CV mode
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Mode {
     /// Power supply is in Constant Current mode
     Cc,
@@ -153,6 +168,93 @@ pub struct Status {
     pub set_current: f32,
 }
 
+/// The measured values, the setpoints and the regulation mode of one channel.
+#[derive(Debug, PartialEq)]
+#[non_exhaustive]
+pub struct ChannelStatus {
+    /// Which channel
+    pub channel: Channel,
+    /// Voltage in volts
+    pub voltage: f32,
+    /// Current in amps
+    pub current: f32,
+    /// Target Voltage in volts
+    pub set_voltage: f32,
+    /// Current Limit in amps
+    pub set_current: f32,
+    /// CC or CV; `None` while the output is off
+    pub mode: Option<Mode>,
+}
+
+impl Channel {
+    /// The number of the channel as the protocol writes it: 1 or 2.
+    fn number(self) -> u8 {
+        match self {
+            Channel::One => 1,
+            Channel::Two => 2,
+        }
+    }
+}
+
+/// The model names (as part of the answer to `*IDN?`) of supplies with two channels. Every
+/// other supply is taken to have one. Not tested on a real two-channel supply.
+const TWO_CHANNEL_MODELS: [&str; 1] = ["KA3305P"];
+
+//**************************************************************
+// channels_of_model
+//**************************************************************
+/// The channels of the supply that answered `*IDN?` with `idn`.
+fn channels_of_model(idn: &str) -> &'static [Channel] {
+    if TWO_CHANNEL_MODELS.iter().any(|model| idn.contains(model)) {
+        &[Channel::One, Channel::Two]
+    } else {
+        &[Channel::One]
+    }
+}
+// channels_of_model END ****************************************
+
+//**************************************************************
+// write_channel_line
+//**************************************************************
+/// The part of a status line that belongs to one channel, e.g.
+/// `Voltage:  5.00 ( 5.00), Current: 0.100 (0.500), CH1: Cv`. The mode is `OutputOFF`
+/// while the output is off: the supply regulates nothing then.
+fn write_channel_line(
+    f: &mut fmt::Formatter<'_>,
+    channel: Channel,
+    values: [f32; 4],
+    mode: Option<Mode>,
+) -> fmt::Result {
+    // The order of `read_channel_values`.
+    let [voltage, current, set_voltage, set_current] = values;
+    write!(
+        f,
+        "Voltage: {voltage:5.2} ({set_voltage:5.2}), Current: {current:5.3} ({set_current:5.3}), CH{}: ",
+        channel.number()
+    )?;
+    match mode {
+        Some(mode) => write!(f, "{mode:?}"),
+        None => write!(f, "OutputOFF"),
+    }
+}
+// write_channel_line END ***************************************
+
+impl fmt::Display for ChannelStatus {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write_channel_line(
+            f,
+            self.channel,
+            [
+                self.voltage,
+                self.current,
+                self.set_voltage,
+                self.set_current,
+            ],
+            self.mode,
+        )
+    }
+}
+
 impl std::str::FromStr for Switch {
     type Err = anyhow::Error;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
@@ -166,18 +268,22 @@ impl std::str::FromStr for Switch {
 
 impl fmt::Display for Status {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // Channel 1, then the flags of the whole supply.
+        write_channel_line(
+            f,
+            Channel::One,
+            [
+                self.voltage,
+                self.current,
+                self.set_voltage,
+                self.set_current,
+            ],
+            self.flags.mode(Channel::One),
+        )?;
         write!(
             f,
-            "Voltage: {:5.2} ({:5.2}), Current: {:5.3} ({:5.3}), CH1: {:?}, CH2: {:?} Lock: {:?}, Beep: {:?}, Output: {:?}",
-            self.voltage,
-            self.set_voltage,
-            self.current,
-            self.set_current,
-            self.flags.channel1,
-            self.flags.channel2,
-            self.flags.lock,
-            self.flags.beep,
-            self.flags.output,
+            ", Beep: {:?}, Output: {:?}, OCP: {:?}, OVP: {:?}",
+            self.flags.beep, self.flags.output, self.flags.ocp, self.flags.ovp,
         )
     }
 }
@@ -188,6 +294,24 @@ impl From<u8> for Flags {
     }
 }
 impl Flags {
+    /// The regulation mode of `channel`: CC or CV, or `None` while the output is off (the
+    /// supply regulates nothing then, and reports the bit of the mode as 0).
+    pub fn mode(&self, channel: Channel) -> Option<Mode> {
+        if self.output == Switch::Off {
+            return None;
+        }
+        let bit = match channel {
+            Channel::One => 0x01,
+            Channel::Two => 0x02,
+        };
+        Some(if self.flags & bit != 0 {
+            Mode::Cv
+        } else {
+            Mode::Cc
+        })
+    }
+
+    #[allow(deprecated)] // fills the deprecated field `lock`
     fn new(flags: u8) -> Self {
         let channel1 = if flags & 0x01 != 0 {
             Mode::Cv
@@ -221,6 +345,8 @@ impl Flags {
             beep,
             lock,
             output,
+            ocp: Switch::from(flags & 0x20 != 0),
+            ovp: Switch::from(flags & 0x80 != 0),
         }
     }
 }
@@ -278,6 +404,8 @@ impl std::convert::From<Command> for String {
 /// The power supply. The main object of the library.
 pub struct PowerSupply {
     transport: Box<dyn IPsuDataTransport>,
+    /// The channels of the supply, known after the first [`PowerSupply::channels`].
+    channels: Option<&'static [Channel]>,
 }
 
 /// The name of [`PowerSupply`] up to 0.7 (crate `ka3005p` and psuctl 0.7.x).
@@ -330,7 +458,10 @@ impl PowerSupply {
     /// assert_eq!(psu.read_set_voltage().unwrap(), 12.5);
     /// ```
     pub fn new_from_transport(transport: Box<dyn IPsuDataTransport>) -> Self {
-        PowerSupply { transport }
+        PowerSupply {
+            transport,
+            channels: None,
+        }
     }
 
     /// Execute a command on the power supply.
@@ -359,14 +490,28 @@ impl PowerSupply {
         Ok(idn.to_string())
     }
 
+    /// The channels of the supply, from its model name: asks `*IDN?` once and remembers the
+    /// result. A supply whose model is not known as a two-channel one, or that gives no
+    /// answer to `*IDN?`, has one channel. An error of the data transport is returned and
+    /// nothing is remembered, so the next call asks again.
+    pub fn channels(&mut self) -> anyhow::Result<&'static [Channel]> {
+        if let Some(channels) = self.channels {
+            return Ok(channels);
+        }
+        // No answer gives an empty text: no model name, so one channel.
+        let idn = Self::printable_ascii(self.run_command("*IDN?")?);
+        let channels = channels_of_model(&idn);
+        self.channels = Some(channels);
+        Ok(channels)
+    }
+
     /// Retrieve status information from the power supply
     /// Returns a struct containing all the information about the power supply
+    /// (the values are those of channel 1).
     pub fn status(&mut self) -> anyhow::Result<Status> {
         let flags = self.read_flags()?;
-        let voltage = Self::printable_ascii(self.run_command_response("VOUT1?")?).parse()?;
-        let current = Self::printable_ascii(self.run_command_response("IOUT1?")?).parse()?;
-        let set_voltage = Self::printable_ascii(self.run_command_response("VSET1?")?).parse()?;
-        let set_current = Self::printable_ascii(self.run_command_response("ISET1?")?).parse()?;
+        let [voltage, current, set_voltage, set_current] =
+            self.read_channel_values(Channel::One)?;
         Ok(Status {
             flags,
             voltage,
@@ -376,7 +521,57 @@ impl PowerSupply {
         })
     }
 
-    /// Read the flags (mode, beep, lock, output) from the power supply: one query, where
+    /// Read the measured values, the setpoints and the mode of one channel (five queries).
+    pub fn read_channel_status(&mut self, channel: Channel) -> anyhow::Result<ChannelStatus> {
+        let flags = self.read_flags()?;
+        self.channel_status_with(&flags, channel)
+    }
+
+    /// The status of the whole supply as text: one line per channel. The first line is the
+    /// [`Status`] (channel 1 and the flags of the supply); a supply with a second channel
+    /// gets a second line with that channel's values and mode. The channels come from
+    /// [`channels`](Self::channels), which asks `*IDN?` on its first call.
+    pub fn status_report(&mut self) -> anyhow::Result<String> {
+        let channels = self.channels()?;
+        let status = self.status()?;
+        let mut report = status.to_string();
+        for &channel in channels.iter().filter(|&&c| c != Channel::One) {
+            let line = self.channel_status_with(&status.flags, channel)?;
+            report.push('\n');
+            report.push_str(&line.to_string());
+        }
+        Ok(report)
+    }
+
+    /// The four values of `channel` and its mode out of flags that were already read.
+    fn channel_status_with(
+        &mut self,
+        flags: &Flags,
+        channel: Channel,
+    ) -> anyhow::Result<ChannelStatus> {
+        let [voltage, current, set_voltage, set_current] = self.read_channel_values(channel)?;
+        Ok(ChannelStatus {
+            channel,
+            voltage,
+            current,
+            set_voltage,
+            set_current,
+            mode: flags.mode(channel),
+        })
+    }
+
+    /// Measured voltage, measured current, voltage setpoint, current limit of `channel`.
+    fn read_channel_values(&mut self, channel: Channel) -> anyhow::Result<[f32; 4]> {
+        let n = channel.number();
+        let mut values = [0.0; 4];
+        for (value, query) in values.iter_mut().zip(["VOUT", "IOUT", "VSET", "ISET"]) {
+            *value = Self::printable_ascii(self.run_command_response(&format!("{query}{n}?"))?)
+                .parse()?;
+        }
+        Ok(values)
+    }
+
+    /// Read the flags (mode, beep, output, ocp, ovp) from the power supply: one query, where
     /// [`status`](Self::status) needs five.
     pub fn read_flags(&mut self) -> anyhow::Result<Flags> {
         Ok(self.run_command_response("STATUS?")?[0].into())

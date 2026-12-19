@@ -195,10 +195,15 @@ class MakeReleasePageTest(unittest.TestCase):
 class ParseStatusTest(unittest.TestCase):
 
     def test_status_line_from_lib_rs_display(self):
-        line = ("Voltage:  0.00 ( 2.55), Current: 0.000 (2.000), CH1: Cc, CH2: Cv "
-                "Lock: Unlocked, Beep: On, Output: Off")
+        line = ("Voltage:  0.00 ( 2.55), Current: 0.000 (2.000), CH1: OutputOFF, "
+                "Beep: On, Output: Off, OCP: Off, OVP: Off")
         self.assertEqual(smoke_test.parse_status(line),
                          {"v": 0.0, "v_set": 2.55, "i": 0.0, "i_set": 2.0, "output": "Off"})
+
+    def test_status_line_of_0_8_1_and_older(self):
+        line = ("Voltage:  0.00 ( 2.55), Current: 0.000 (2.000), CH1: Cc, CH2: Cv "
+                "Lock: Unlocked, Beep: On, Output: Off")
+        self.assertEqual(smoke_test.parse_status(line)["output"], "Off")
 
     def test_garbage_is_rejected(self):
         with self.assertRaises(AssertionError):

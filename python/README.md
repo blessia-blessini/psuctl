@@ -6,8 +6,8 @@ This Python library provides a high-level interface to control Korad, Tenma, RS,
 uninstall it (`pip uninstall ka3005p`) and install psuctl. From 0.8.1 on your scripts run
 unchanged: `from ka3005p import PowerSupply` still works and gives a `DeprecationWarning` that
 the module is now `psuctl`. (Both packages provide a module `ka3005p`, so do not keep both
-installed.) The package brings type information (`.pyi`), so editors and type checkers know the
-class.
+installed.) The package brings type information (`.pyi`), so editors and type checkers know its
+classes.
 Source and fork notes: https://github.com/blessia-blessini/psuctl
 
 ## Installation
@@ -40,7 +40,7 @@ devices = PowerSupply.list_power_supplies()
 #            using it from another thread raises pyo3_runtime.PanicException,
 #            which derives from BaseException ("except Exception" does not catch it).
 #
-# Without a parameter the first power supply found is used (an Exception if there is none);
+# Without a parameter the first power supply found is used (raises psuctl.PsuError if there is none, see below);
 # or name the port: PowerSupply(devices[0]), PowerSupply("COM5").
 power_supply = PowerSupply()
 
@@ -66,8 +66,11 @@ a = power_supply.current
 # number, so keep it out of public logs
 name = power_supply.idn
 
-# Everything at once, as one string: measured values, setpoints (in parentheses), mode, output
-# state, e.g. "Voltage:  5.00 ( 5.00), Current: 0.000 (0.500), CH1: Cv, CH2: Cv Lock: Unlocked, Beep: On, Output: Off"
+# Everything at once, as one string: measured values, setpoints (in parentheses), mode, beep,
+# output and protection state, e.g.
+# "Voltage:  5.00 ( 5.00), Current: 0.100 (0.500), CH1: Cv, Beep: On, Output: On, OCP: Off, OVP: Off"
+# (a supply with a second channel adds a second line; the line changed in 0.8.2, see the
+# section on status in the main README, https://github.com/blessia-blessini/psuctl#how-to-use-psuctl)
 print(power_supply.status)
 
 # Turn off the output
@@ -76,12 +79,37 @@ power_supply.disable()
 # Load settings from memory slot 2
 power_supply.load(2)
 ```
-Errors (no supply found, a port that cannot be opened) raise a plain `Exception` with the message.
-`save` and `load` refuse a memory outside 1 to 5 with such an exception, and send nothing.
+Errors (no supply found, a port that cannot be opened, an answer that cannot be read) raise a
+`psuctl.PsuError` with an error message.
+`PsuError` derives from `Exception`, so `except Exception` catches it as before; up to 0.8.1 the
+errors were a plain `Exception`. To catch only the errors of the supply:
+
+```python
+from psuctl import PowerSupply, PsuError
+
+try:
+    power_supply = PowerSupply("COM5")
+except PsuError as error:
+    print("no supply:", error)
+```
+
+`save` and `load` refuse a memory outside 1 to 5 with a `PsuError`, and send nothing.
 `help(PowerSupply)` in Python lists every method and property.
 Also: `power_supply.is_on()` / `is_off()` (the output state), `power_supply.beep` (`True`/`False`, read and set),
-`power_supply.ovp` and `power_supply.ocp` (set only: over-voltage and over-current protection;
-`True` makes the supply switch its output off above the limit).
+`power_supply.ovp` and `power_supply.ocp` (`True`/`False`, read and set: over-voltage and over-current
+protection; `True` makes the supply switch its output off above the limit; up to 0.8.1 they could
+only be set).
+
+The regulation mode can be read too (from 0.8.2 on), with one question to the supply:
+
+```python
+from psuctl import Mode
+
+if power_supply.mode == Mode.CC:   # constant current: the load is at the current limit
+    print("current limit reached")
+# Mode.CV: constant voltage, the output is at its voltage setpoint
+# Mode.OUTPUT_OFF: the output is off, nothing is regulated
+```
 
 ## Troubleshooting
 

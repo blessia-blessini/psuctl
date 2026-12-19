@@ -160,11 +160,22 @@ your supply: hide it before you share the output. For a plain list of port names
 `status` prints the measured values and, in parentheses, the setpoints:
 
 ```text
-Voltage:  5.00 ( 5.00), Current: 0.000 (0.500), CH1: Cv, CH2: Cv Lock: Unlocked, Beep: On, Output: Off
+Voltage:  5.00 ( 5.00), Current: 0.100 (0.500), CH1: Cv, Beep: On, Output: On, OCP: Off, OVP: Off
 ```
-`Cv` / `Cc`: the supply regulates the voltage (constant voltage) or limits the current
-(constant current). `CH1` / `CH2`: the mode of channel 1 and 2 (on a single-channel supply only
-`CH1` counts); `Lock`: whether the front panel keys are locked.
+`CH1` is the mode of channel 1: `Cv`, the supply holds the voltage (constant voltage); `Cc`, the
+load takes the full current limit and the supply holds the current (constant current);
+`OutputOFF`, the output is off and nothing is regulated. `OCP` / `OVP`: whether the over-current
+and over-voltage protection are on.
+
+A supply with a second channel gets a second line, `Voltage: …, Current: …, CH2: …`. psuctl
+takes the number of channels from the model name the supply reports (two for a KA3305P, one for
+every other); the second line is not tested on a real two-channel supply.
+
+Changed in 0.8.2: up to 0.8.1 the line read `…, CH1: Cv, CH2: Cv Lock: Unlocked, Beep: On,
+Output: Off`. `Lock` is gone because the status bit behind it turned out to be the over-current
+protection (measured on a KA3005P, firmware V6.1; locking the panel changes no status bit there);
+`OCP` and `OVP` are new; `CH2` left the first line; and `CH1` showed `Cc` while the output was off. A script that reads the line by position or looks
+for `Lock:` needs adapting.
 
 **Exit codes** (every command): 0 means done; 1 means an error (for example no supply found), with
 the message on the error output (stderr); 2 means wrong usage.
