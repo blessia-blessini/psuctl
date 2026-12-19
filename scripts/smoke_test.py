@@ -479,6 +479,16 @@ def hw_checks(runner, cli, device, with_python):
             f"current setpoint {now['i_set']}, expected {start['i_set']}"
         assert now["output"] == "Off", "output is on"
 
+    def python_finds_the_supply():
+        # Without a parameter the first supply found is opened. One handle at a
+        # time: the object is deleted before the checks below open the port again.
+        code, out, err = run_python(
+            "from psuctl import PowerSupply\n"
+            "ps = PowerSupply()\n"
+            "assert ps.is_off(), 'output is on'\n"
+            "del ps\n")
+        assert code == 0, err.strip()
+
     def python_reads():
         code, out, err = run_python(
             "import sys\n"
@@ -555,6 +565,8 @@ def hw_checks(runner, cli, device, with_python):
     runner.check("hw: measure voltage / current print a plain number", measures)
     runner.check("hw: save / load refuse a memory outside 1 to 5", bad_memory_refused)
     if with_python:
+        runner.check("hw python: PowerSupply() without a parameter opens the supply",
+                     python_finds_the_supply)
         runner.check("hw python: PowerSupply(port).status and .voltage", python_reads)
         runner.check("hw python: idn, measured values, mode, ocp / ovp, flags, memory check", python_single_values)
 # hw_checks END ************************************************

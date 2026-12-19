@@ -116,6 +116,9 @@ impl PowerSupply {
     ///
     /// Returns:
     ///     New instance of PowerSupply.
+    // The signature makes the parameter optional in Python: without it pyo3 requires
+    // the argument, and PowerSupply() raises a TypeError.
+    #[pyo3(signature = (serial_port=None))]
     fn new(serial_port: Option<&str>) -> PyResult<Self> {
         let supply = match serial_port {
             Some(port) => PowerSupply {
