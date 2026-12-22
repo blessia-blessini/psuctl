@@ -37,6 +37,21 @@ use `psuctl` in a terminal. For **macOS** and **Linux**, and to use psuctl from 
   </a>
 </p>
 
+**With winget** (the Windows Package Manager, part of Windows 10 and 11), the same Store app
+installs from a terminal:
+
+```powershell
+winget install --id 9N231281312K --source msstore
+# in a script: accept the terms of the Store source and of the app without asking
+winget install --id 9N231281312K --source msstore --accept-source-agreements --accept-package-agreements
+```
+
+It needs no Microsoft account; on a PC where the administrator blocks the Store, it is blocked too.
+
+**Driver:** a USB driver from the maker of the supply seems not to be needed on Windows —
+psuctl works fully without installing it (tried on Windows 11 with a KA3005P, which then uses
+Windows' own driver, "USB Serial Device").
+
 ### Other ways to install
 
 - **Before you start:** the download (next point) needs nothing else. For `cargo install`, install

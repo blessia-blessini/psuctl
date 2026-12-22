@@ -658,9 +658,11 @@ flowchart LR
     ci -- "on any tag" --> bins["CLI for Linux, macOS, Windows<br/>and the other release files<br/>GitHub release"]
     ci --> msix["unsigned package for the<br/>Microsoft Store (a CI artifact)"]
     msix -. "uploaded by hand" .-> store["Microsoft Store"]
+    store -- "also from a terminal" --> winget["winget install<br/>--source msstore"]
 ```
 
 CI builds and tests every change. Publishing needs a tag: any tag makes a GitHub release, the
 tag `v<version>` on `dev` also publishes the crate and the Python packages. The Store package is
-only built by CI; the maintainer uploads it. The steps, the platforms, the approvals and the
+only built by CI; the maintainer uploads it. winget installs the same Store app from a
+terminal; there is no separate winget package. The steps, the platforms, the approvals and the
 terms are in [DEVELOPMENT.md](DEVELOPMENT.md).
